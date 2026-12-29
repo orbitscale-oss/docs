@@ -1,0 +1,133 @@
+---
+title: CLI Reference
+description: All orbitscale subcommands, flags, and common operational workflows.
+---
+
+The single `orbitscale` binary runs the API server, scanning agents, egress proxy, MCP stdio server, and operator CLI. Run `orbitscale <command> -h` for the complete flag list of any subcommand.
+
+## Server & lifecycle
+
+| Command | Description |
+| --- | --- |
+| `orbitscale server` | Run the HTTP API, embedded console (`/ui/`), and Streamable HTTP MCP endpoint (`/mcp`) |
+| `orbitscale init` | Create the Postgres database if missing and apply all SQL migrations |
+| `orbitscale migrate` | Apply pending SQL migrations to an existing database |
+| `orbitscale framework-proxy` | Run the framework egress sanitizer proxy and daily PCAP recorder |
+| `orbitscale prune` | Delete stale services (`--services-days`) and old change events (`--events-days`) |
+| `orbitscale version` | Print version and commit |
+
+## API keys (direct database access)
+
+```bash
+# Create a scoped key
+orbitscale keys create \
+  --name analyst \
+  --scopes search,scan \
+  --allowed-cidrs 10.0.0.0/8 \
+  --rate 600
+
+# List active and revoked keys
+orbitscale keys list
+
+# Revoke a key by ID
+orbitscale keys revoke <key-id>
+```
+
+Available scopes: `search`, `ingest`, `scan`, `agent`, `admin`.
+
+## Reconnaissance, scanning & agents
+
+```bash
+# Local probe (prints JSON, touches no database)
+orbitscale probe \
+  --target 10.0.0.10 \
+  --ports 22,80,443,8080 \
+  --modules tcp,banner,tls,http,favicon,jarm \
+  --egress direct
+
+# Queue and run a scan against an Orbitscale server
+orbitscale scan \
+  --server http://127.0.0.1:8080 \
+  --key "$ORBITSCALE_API_KEY" \
+  --target 10.0.0.0/24 \
+  --ports top100 \
+  --modules tcp,banner,tls,http,favicon,dns,mqtt,rdp \
+  --run=true
+
+# Run a dedicated scanning agent worker
+orbitscale agent \
+  --server http://127.0.0.1:8080 \
+  --key "$ORBITSCALE_AGENT_KEY" \
+  --id agent-eu-1 \
+  --egress socks5://127.0.0.1:1080 \
+  --egress-id vpn-eu-1
+
+# List registered agents and their egress IDs
+orbitscale agents list --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY"
+```
+
+Port presets accepted by `--ports`: `top100`, `web`, `common`, `db`, `mail`, `remote`, `all`, ranges (`1-1024`), or comma-separated lists (`22,80,443`).
+
+## Query, inventory & ingest
+
+```bash
+# Run a structured search
+orbitscale search \
+  --server http://127.0.0.1:8080 \
+  --key "$ORBITSCALE_API_KEY" \
+  --q 'port:443 cve.has_kev:true' \
+  --format table
+
+# Fetch one host or compact enrichment view
+orbitscale host --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY" 10.0.0.10
+orbitscale enrich --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY" 10.0.0.10
+
+# Aggregate facets, totals, and change feed
+orbitscale facets --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY" --field product
+orbitscale stats --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY"
+orbitscale changes --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY"
+
+# Import Nmap XML or JSONL results
+orbitscale ingest --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY" --type nmap scan.xml
+orbitscale ingest --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY" --type jsonl hosts.jsonl
+```
+
+## Targets, exclusions & CVEs
+
+```bash
+# Manage CIDR / ASN / country target sources (direct DB access)
+orbitscale targets add --name corp-net --kind cidr --value 10.0.0.0/16
+orbitscale targets list
+orbitscale targets refresh <id>
+orbitscale targets rm <id>
+
+# Manage global scan exclusions
+orbitscale exclusions add --cidr 192.0.2.0/24 --reason "out of scope"
+orbitscale exclusions list
+orbitscale exclusions rm <id>
+
+# Sync and backfill CVE / KEV / EPSS catalog
+orbitscale cves sync --days 30
+orbitscale cves backfill --from 2024-01-01 --chunk-days 120
+orbitscale cves coverage
+orbitscale cves rematch
+orbitscale cves list
+orbitscale cves get CVE-2024-6387
+orbitscale cves stats
+```
+
+## Validation plans & MCP stdio
+
+```bash
+# Build a dry-run validation plan (generates no traffic by default)
+orbitscale validate \
+  --scope example.com \
+  --framework pentagi \
+  --authorized-by "Security Lead" \
+  --authorization-ref "SEC-2026-104" \
+  --dry-run=true \
+  --json
+
+# Run the MCP server over stdio for local AI clients
+orbitscale mcp --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY"
+```

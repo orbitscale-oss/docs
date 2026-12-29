@@ -1,0 +1,63 @@
+---
+title: Orbitscale Documentation
+description: Self-hosted security framework for blue teams to run offensive agents before attackers do.
+template: splash
+hero:
+  tagline: Run authorized offensive web-pentest and code-review agents from one control plane, collect findings and intelligence in one feed, and verify every finding against evidence.
+  image:
+    light: ../../assets/logo-light.svg
+    dark: ../../assets/logo-dark.svg
+    alt: Orbitscale logo
+  actions:
+    - text: Quickstart
+      link: /getting-started/quickstart/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/orbitscale-oss/orbitscale
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## What Orbitscale gives your team
+
+<CardGrid>
+  <Card title="Orchestrated Offensive Frameworks" icon="rocket">
+    Connect and run external web-pentesting agents (ARTEX, PentAGI, Strix, Shannon, Cairn) and code scanners (DeepSec, Metis, DeepAudit) behind one tenant-scoped control plane.
+  </Card>
+  <Card title="Evidence-First Verification" icon="approve-check-circle">
+    Orbitscale Verify reads stored agent traces and local repository snapshots to emit confirmed, likely, inconclusive, or false-positive verdicts with remediation and PoC plans.
+  </Card>
+  <Card title="Recon, Inventory & Query Engine" icon="magnifier">
+    Discover hosts, services, certificates, JARM/HASSH fingerprints, and reachability paths—then query them from the console, CLI, REST API, or MCP server.
+  </Card>
+  <Card title="Intel Feed & CVE Matching" icon="warning">
+    Sync 65 built-in advisory and exploit feeds alongside NVD, CISA KEV, and EPSS data, matching vulnerabilities directly against your inventoried assets.
+  </Card>
+</CardGrid>
+
+## Jump straight in
+
+<CardGrid>
+  <LinkCard
+    title="Self-host with Docker Compose"
+    description="Generate secrets and bring up Postgres and Orbitscale in under two minutes."
+    href="/getting-started/quickstart/"
+  />
+  <LinkCard
+    title="Configure Framework Bridges"
+    description="Connect Strix, ARTEX, PentAGI, Shannon, Cairn, DeepSec, Metis, and DeepAudit."
+    href="/frameworks/"
+  />
+  <LinkCard
+    title="Search & Query Language"
+    description="Filter hosts, banners, TLS certs, CVEs, JARM/HASSH, and reachability paths."
+    href="/platform/search-and-query/"
+  />
+  <LinkCard
+    title="HTTP API & MCP Reference"
+    description="Automate scans, ingest Nmap/JSONL data, or connect AI assistants over MCP."
+    href="/reference/api/"
+  />
+</CardGrid>

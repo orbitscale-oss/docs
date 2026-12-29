@@ -1,0 +1,135 @@
+---
+title: Detection Hygiene & Egress
+description: Strip framework markers, capture target traffic as Wireshark PCAPs, and route agents through VPN/SOCKS5/HTTP CONNECT egress pools.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Orbitscale includes two complementary egress controls: **framework detection hygiene + PCAP capture** for offensive agents, and **flexible VPN/proxy egress** for scanning agents.
+
+## Framework detection hygiene
+
+### 1. Task directive
+
+With `ORBITSCALE_FRAMEWORK_EVASION=true` (default), Orbitscale automatically appends detection-hygiene guidance to task instructions for ARTEX, PentAGI, Strix, Shannon (`rules_of_engagement`, respecting its 1000-character upstream limit), and Cairn. It steers agents away from default framework User-Agents, fixed nonexistent probe paths, UA/TLS mismatches, fixed-interval bursts, and worker markers without reducing scope or test coverage.
+
+### 2. Egress sanitizer proxy (`framework-proxy`)
+
+`orbitscale framework-proxy` is an HTTP/HTTPS forward proxy that:
+
+- Strips framework-identifying headers and User-Agents (`artex-*`, `norma/*`, `PentAGI/*`, `Strix*`, etc.)
+- Removes hop-by-hop headers and adds `Accept` when missing
+- Rewrites published fixed probe paths
+- Uses a non-default TLS curve list on upstream HTTPS connections
+- Terminates TLS using a fresh in-memory CA and records decrypted HTTP/1.1 target flows to daily libpcap files
+
+Start it with Docker Compose or standalone:
+
+```bash
+docker compose --profile framework-proxy up -d framework-proxy
+# or standalone:
+ORBITSCALE_FRAMEWORK_TRAFFIC_DIR=/var/lib/orbitscale/framework-traffic \
+  orbitscale framework-proxy
+```
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `ORBITSCALE_FRAMEWORK_EVASION` | `true` | Append detection-hygiene directive to framework tasks |
+| `ORBITSCALE_FRAMEWORK_EGRESS_INTERFACE` | empty | Optional local WireGuard/VPN interface reported by framework egress status |
+| `ORBITSCALE_FRAMEWORK_PROXY_LISTEN` | `127.0.0.1:8890` | Proxy listen address (`0.0.0.0:8890` inside Compose) |
+| `ORBITSCALE_FRAMEWORK_PROXY_PORT` | `8890` | Loopback port published by Compose |
+| `ORBITSCALE_FRAMEWORK_PROXY_CA_DIR` | `/var/lib/orbitscale/framework-proxy` | Directory where public `ca-cert.pem` is written |
+| `ORBITSCALE_FRAMEWORK_TRAFFIC_DIR` | `/var/lib/orbitscale/framework-traffic` | Directory for recorded PCAP files |
+| `ORBITSCALE_FRAMEWORK_PROXY_URL` | empty | Proxy URL passed into framework wrappers |
+| `ORBITSCALE_FRAMEWORK_PROXY_CA` | empty | CA certificate path inside framework containers |
+| `ORBITSCALE_FRAMEWORK_PROXY_USER_AGENT` | empty | Optional override UA (empty strips framework labels) |
+| `ORBITSCALE_FRAMEWORK_PROXY_INSECURE_UPSTREAM` | `false` | Skip upstream TLS cert verification when testing self-signed targets |
+| `ORBITSCALE_FRAMEWORK_PROXY_RECORD` | `true` | Write captured flows to daily PCAP files |
+| `ORBITSCALE_FRAMEWORK_PROXY_MAX_BODY_BYTES` | `4194304` | Per-message body capture cap (4 MiB) |
+| `ORBITSCALE_FRAMEWORK_PROXY_TAG` | empty | Fallback framework label when not inferred from UA/auth |
+
+<Aside type="note" title="Ephemeral in-memory CA">
+The proxy generates a fresh CA private key in memory on every start and writes only the public cert to `<CA_DIR>/ca-cert.pem`—no CA private key is persisted to disk. Restart framework containers after a proxy restart so they trust the new cert via `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, and `GIT_SSL_CAINFO`.
+</Aside>
+
+### 3. PCAP capture & download
+
+Captured traffic is written per framework and UTC day:
+
+```text
+<ORBITSCALE_FRAMEWORK_TRAFFIC_DIR>/traffic-<framework>-<YYYY-MM-DD>.pcap
+```
+
+Admin API keys can list and download captures directly for Wireshark review:
+
+```bash
+curl -fsS -H "Authorization: Bearer $ORBITSCALE_API_KEY" \
+  "http://127.0.0.1:8080/v1/frameworks/traffic?framework=artex&date=2026-12-29"
+
+curl -fsS -H "Authorization: Bearer $ORBITSCALE_API_KEY" \
+  -o traffic-artex-2026-12-29.pcap \
+  "http://127.0.0.1:8080/v1/frameworks/traffic/traffic-artex-2026-12-29.pcap"
+```
+
+<Aside type="caution">
+PCAP captures store raw HTTP headers, query strings, and bodies after TLS termination—treat them as sensitive artifacts that may contain target credentials and session tokens.
+</Aside>
+
+## Scanning agent VPN & proxy egress
+
+All scanning probes share one egress dialer supporting direct connections, a VPN network namespace, SOCKS5 tunnels, or rotating HTTP `CONNECT` proxy pools.
+
+<Tabs>
+  <TabItem label="Rotating proxy pool">
+    Pipe-separated HTTP `CONNECT` or SOCKS5 proxies rotate per dial and automatically fall through if one exit is down:
+
+    ```dotenv
+    ORBITSCALE_AGENT_EGRESS=http://127.0.0.1:8891|http://127.0.0.1:8892|http://127.0.0.1:8893|http://127.0.0.1:8894
+    ORBITSCALE_AGENT_EGRESS_ID=mullvad-pool
+    ```
+  </TabItem>
+  <TabItem label="SOCKS5 per agent">
+    Run one `wireproxy` (or SOCKS5 endpoint) per exit and assign one agent per tunnel:
+
+    ```yaml
+    vpn-de-1:
+      image: ghcr.io/pufferffish/wireproxy:latest
+      volumes: ["./wireproxy-de-1.conf:/etc/wireproxy.conf:ro"]
+    agent-de-1:
+      image: ghcr.io/orbitscale-oss/orbitscale:latest
+      depends_on: [vpn-de-1]
+      environment:
+        ORBITSCALE_AGENT_SERVER: http://orbitscale:8080
+        ORBITSCALE_AGENT_KEY: ${ORBITSCALE_AGENT_KEY}
+        ORBITSCALE_AGENT_EGRESS: socks5://vpn-de-1:1080
+        ORBITSCALE_AGENT_EGRESS_ID: vpn-de-1
+        ORBITSCALE_AGENT_ALLOW_PUBLIC: "true"
+      command: ["agent"]
+    ```
+  </TabItem>
+  <TabItem label="Shared network namespace">
+    Attach an agent directly to a VPN container's network namespace:
+
+    ```yaml
+    agent-de-1:
+      image: ghcr.io/orbitscale-oss/orbitscale:latest
+      network_mode: "service:vpn-de-1"
+      environment:
+        ORBITSCALE_AGENT_SERVER: http://orbitscale:8080
+        ORBITSCALE_AGENT_KEY: ${ORBITSCALE_AGENT_KEY}
+        ORBITSCALE_AGENT_EGRESS: vpn
+        ORBITSCALE_AGENT_EGRESS_ID: vpn-de-1
+      command: ["agent"]
+    ```
+
+    Route the Compose subnet outside `AllowedIPs = 0.0.0.0/0` so API traffic to Orbitscale stays local, or use the SOCKS5 pattern instead.
+  </TabItem>
+</Tabs>
+
+Verify any egress path with `orbitscale probe` (pass `--allow-public` when testing an authorized public IP):
+
+```bash
+orbitscale probe --target 1.1.1.1 --ports 80 --allow-public --egress socks5://vpn-de-1:1080
+```
+
+An optional Mullvad + Gluetun rotating WireGuard pool and host policy-routing example is included under `deploy/mullvad/` in the repository.

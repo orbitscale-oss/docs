@@ -1,0 +1,56 @@
+---
+title: Intel Feed & CVEs
+description: Live vulnerability intelligence from 65 built-in sources, NVD/KEV/EPSS catalog matching, alerts, and change tracking.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Orbitscale pairs active testing with continuous passive intelligence so you immediately know when a newly published advisory, exploit, or KEV affects something already sitting in your inventory.
+
+![Orbitscale intelligence feed](../../../assets/screenshots/intel.png)
+
+## Vulnerability intelligence feed
+
+With `ORBITSCALE_INTEL_SYNC=true` (enabled by default), Orbitscale polls **65 built-in intelligence sources** every `ORBITSCALE_INTEL_SYNC_INTERVAL` (`5m`):
+
+| Category | Built-in sources | Examples |
+| --- | --- | --- |
+| **Exploit & research labs** | 19 | Exploit disclosures, PoC trackers, research advisories |
+| **Vendor PSIRTs** | 17 | Microsoft MSRC, Cisco, Palo Alto, Fortinet, Oracle, Splunk, Grafana, HashiCorp |
+| **Linux distros** | 9 | Debian DSA, Ubuntu USN, Red Hat, Rocky Errata |
+| **CERTs & government** | 8 | CISA KEV and national CERT advisories |
+| **Ecosystems** | 7 | GitHub Security Advisories (GHSA), Go VulnDB, OSV, curl |
+| **Cloud providers** | 3 | Major cloud security bulletins |
+| **Mailing lists** | 2 | Openwall `oss-security`, Full Disclosure |
+
+Optional feed boosters:
+- Set `ORBITSCALE_INTEL_GITHUB_TOKEN` to raise GitHub Advisories rate limits from `60` to `5000` requests/hour.
+- Set `ORBITSCALE_INTEL_PACKETSTORM_SECRET` to enable the licensed Packet Storm feed.
+- Register custom RSS/JSON sources via `POST /v1/intel/sources` (admin scope) and trigger immediate refreshes via `POST /v1/intel/sync`.
+
+## CVE, CISA KEV & EPSS catalog
+
+Enable background CVE catalog sync with `ORBITSCALE_CVE_SYNC=true` (and optionally `NVD_API_KEY` for higher NVD throughput), or drive syncs and historical backfills from the CLI:
+
+```bash
+# Incremental sync of NVD, CISA KEV, and EPSS + inventory rematch
+orbitscale cves sync
+
+# Resumable historical NVD publication backfill (max 120d per chunk)
+orbitscale cves backfill --from 2024-01-01
+
+# Check loaded publication year coverage
+orbitscale cves coverage
+
+# Rematch existing inventoried services against updated CPE rules
+orbitscale cves rematch
+```
+
+## Asset alerts & change feed
+
+- **Alerts (`/ui/alerts`, `/v1/vuln-alerts`):** Automatically generated when CVEs or KEV items match CPEs/products on your inventoried hosts. Trigger a manual resync via `POST /v1/vuln-alerts/resync` and mark items read with `POST /v1/vuln-alerts/{id}/read`.
+- **Change Feed (`/ui/ops/feed`, `/v1/changes`):** Records new hosts, newly opened or closed ports, banner changes, and certificate rotations. Retained for `ORBITSCALE_EVENT_RETENTION_DAYS` (default `30` days).
+
+<Aside type="tip">
+Combine the CVE catalog with structured search—for example `cve.has_kev:true cve.epss:>0.5`—to prioritize which hosts to send into the Orchestrator first.
+</Aside>

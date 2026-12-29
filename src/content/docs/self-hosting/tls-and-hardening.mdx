@@ -1,0 +1,136 @@
+---
+title: TLS, Hardening & Backups
+description: Production reverse proxy setup, API key scoping, backups, upgrades, and troubleshooting.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+By default, `docker-compose.yml` binds Orbitscale to `127.0.0.1:8080`. For team or remote access, place a TLS-terminating reverse proxy in front of loopback and enable trusted-proxy validation.
+
+## Reverse proxy & TLS
+
+<Tabs>
+  <TabItem label="Caddy">
+    ```text
+    orbitscale.example.com {
+        reverse_proxy 127.0.0.1:8080
+    }
+    ```
+  </TabItem>
+  <TabItem label="Nginx">
+    ```nginx
+    server {
+        listen 443 ssl http2;
+        server_name orbitscale.example.com;
+
+        ssl_certificate     /etc/letsencrypt/live/orbitscale.example.com/fullchain.pem;
+        ssl_certificate_key /etc/letsencrypt/live/orbitscale.example.com/privkey.pem;
+
+        location / {
+            proxy_pass http://127.0.0.1:8080;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_buffering off; # required for SSE task streams
+        }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+After HTTPS is working, set these values in `.env` and restart Orbitscale:
+
+```dotenv
+ORBITSCALE_ENV=production
+ORBITSCALE_PUBLIC_URL=https://orbitscale.example.com
+ORBITSCALE_TRUST_PROXY=true
+ORBITSCALE_TRUSTED_PROXIES=127.0.0.1/32
+ORBITSCALE_HSTS=true
+```
+
+<Aside type="note">
+Keep `proxy_buffering off` on Nginx so Server-Sent Events (`/stream`) for live framework and orchestrator logs flush immediately.
+</Aside>
+
+## API key scoping
+
+Orbitscale supports five granular scopes: `search`, `ingest`, `scan`, `agent`, and `admin`. Avoid using your bootstrap admin key for automation or scanning workers—create least-privilege keys instead:
+
+```bash
+# Read-only analyst / MCP key
+docker compose exec orbitscale orbitscale keys create \
+  --name analyst-mcp \
+  --scopes search
+
+# Scanning agent key
+docker compose exec orbitscale orbitscale keys create \
+  --name agent-eu-1 \
+  --scopes agent,scan
+
+# List and revoke keys
+docker compose exec orbitscale orbitscale keys list
+docker compose exec orbitscale orbitscale keys revoke <key-id>
+```
+
+You can also restrict any key to specific source CIDRs and per-minute rate limits (`--allowed-cidrs`, `--rate`).
+
+## Production hardening checklist
+
+- `.env` is mode `600`, untracked in git, and excluded from Docker build contexts.
+- Unique strong values are set for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY`.
+- Orbitscale listens on loopback (`127.0.0.1:8080`); Postgres has no host port; host firewall blocks direct access.
+- `ORBITSCALE_TRUST_PROXY=true` is paired with a narrow `ORBITSCALE_TRUSTED_PROXIES` CIDR allowlist.
+- `ORBITSCALE_ALLOW_PRIVATE_OUTBOUND=false` and `ORBITSCALE_ALLOW_PUBLIC_SCANNING=false` remain off unless explicitly required.
+- Any framework service that requires `/var/run/docker.sock` (Strix, Cairn dispatcher, DeepAudit, Shannon, or Metis container mode) is isolated on a dedicated host or network segment and never exposed publicly.
+- Backups are scheduled and periodically restore-tested.
+
+## Backup & restore
+
+### Backup
+
+```bash
+set -a; . ./.env; set +a
+
+# Dump PostgreSQL
+docker compose exec -T postgres \
+  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists > backup.sql
+
+# Archive persistent server data while stopped
+docker compose stop orbitscale
+docker run --rm \
+  -v orbitscale_orbitscale-data:/data:ro \
+  -v "$PWD":/backup \
+  alpine tar czf /backup/orbitscale-data.tgz -C /data .
+docker compose start orbitscale
+```
+
+### Restore
+
+```bash
+set -a; . ./.env; set +a
+docker compose stop orbitscale
+
+# Restore PostgreSQL
+docker compose exec -T postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < backup.sql
+
+# Restore server data volume
+docker run --rm \
+  -v orbitscale_orbitscale-data:/data \
+  -v "$PWD":/backup:ro \
+  alpine sh -c "rm -rf /data/* && tar xzf /backup/orbitscale-data.tgz -C /data"
+
+docker compose start orbitscale
+```
+
+## Troubleshooting
+
+| Symptom | Cause & fix |
+| --- | --- |
+| Compose fails saying `POSTGRES_PASSWORD` is missing | Run `./scripts/selfhost.sh` first to generate `.env`. |
+| `/readyz` returns non-200 | Inspect `docker compose logs postgres orbitscale`. Schema migrations run on server startup. |
+| Bootstrap key rejected on login | `ORBITSCALE_BOOTSTRAP_KEY` is only seeded when `api_keys` is empty. Mint a new key with `orbitscale keys create`. |
+| Console returns 404 on `/` or `/ui` | Navigate to `/ui/login`. If building from source, ensure `make ui` ran before `make build`. |
+| Framework task fails to start | Confirm the target scope is verified, the kill switch is clear, and the framework's `ORBITSCALE_*` URL/credentials/model are configured. |
+| Docker errors with `all predefined address pools have been fully subnetted` | Prune unused framework bridge networks (`docker network prune`) and configure larger `/24` pools in `/etc/docker/daemon.json` (`default-address-pools`). |

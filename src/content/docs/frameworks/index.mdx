@@ -1,0 +1,44 @@
+---
+title: Frameworks Overview
+description: Integration matrix, security boundaries, and LLM provider configuration for all connected frameworks.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Orbitscale connects to external web-pentesting and AI code-scanning frameworks without bundling their runtimes into the core server image. Every connector is disabled by default until you configure its environment variables.
+
+![Orbitscale frameworks console](../../../assets/screenshots/frameworks.png)
+
+## Integration matrix
+
+| Framework | Category | How it runs | Bundled in core? | Pinned baseline | Console route |
+| --- | --- | --- | --- | --- | --- |
+| **ARTEX** | Web pentesting | External / BYO REST API | No | `v0.7.2` | `/ui/ops/artex` |
+| **PentAGI** | Web pentesting | External / BYO API | No | `v2.3.0` | `/ui/ops/frameworks/pentagi` |
+| **Strix** | Web pentesting | Compose `strix` profile (`deploy/strix/`) | Optional profile | `strix-agent@1.8.1` | `/ui/ops/frameworks/strix` |
+| **Shannon** | Web pentesting | Temporal sidecar (`deploy/shannon/`) + worker container | No | `v3.7.0` | `/ui/ops/frameworks/shannon` |
+| **Cairn** | Web pentesting | External server + dispatcher (`deploy/cairn/`) | No | `8e7e0ea` | `/ui/ops/frameworks/cairn` |
+| **DeepSec** | Code scanning | Pinned CLI or container (`deploy/deepsec/`) | No | `deepsec@2.3.16` | `/ui/ops/frameworks/deepsec` |
+| **Metis** | Code scanning | Python venv or container (`deploy/metis/`) | No | `metis-v2.2.0` | `/ui/ops/frameworks/metis` |
+| **DeepAudit** | Code scanning | External FastAPI/Postgres/Redis stack (`deploy/deepaudit/`) | No | `v4.0.5` | `/ui/ops/frameworks/deepaudit` |
+| **Orbitscale Verify** | Verification | Built-in workspace verifier (`orbverify`) | Built-in | Native | `/ui/ops/frameworks/orbverify` |
+
+## Shared security model
+
+- **No raw upstream consoles exposed:** Orbitscale exposes structured APIs (`/v1/frameworks/<name>/*` and `/v1/artex/*`) for status, task creation, controls, live SSE streams, findings, assets, and reports. Upstream framework URLs, API tokens, and LLM keys never leave the server.
+- **Tenant ownership enforced on every call:** Every task detail, control, stream, or artifact request verifies organization ownership in Postgres before calling the downstream connector.
+- **Verified scope & kill switch required:** Active web-pentest connectors refuse to start or resume tasks unless the target scope is verified and the global kill switch is clear.
+- **Pinned upstream tracking:** All eight external baselines and contract surfaces are tracked in `deploy/frameworks.json` and validated in CI (`scripts/check-framework-upstreams.sh --verify-manifest`).
+
+<Aside type="caution" title="Docker socket isolation">
+Strix, Cairn's dispatcher, DeepAudit's backend, Shannon workers, and Metis container mode require `/var/run/docker.sock` or Docker daemon access to spawn sandboxes. Access to the Docker socket is **root-equivalent** on the host. Keep those bridges on an isolated host or private network, bind all HTTP ports to loopback, and never expose them publicly.
+</Aside>
+
+## LLM provider configuration
+
+All connectors default to provider-neutral OpenAI-compatible settings (`https://api.openai.com/v1` and `gpt-4o-mini` / `openai/gpt-4o-mini`). Any OpenAI-compatible endpoint works, including self-hosted Ollama or vLLM (for example `http://host.docker.internal:11434/v1` from inside Docker on Linux with a `host-gateway` mapping).
+
+See the framework pages for exact provider prefix conventions and fallback key behavior:
+- [Web Pentesting Frameworks](/frameworks/web-pentesting/)
+- [Code Scanning Frameworks](/frameworks/code-scanning/)
+- [Orbitscale Verify](/platform/verification/)

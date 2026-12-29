@@ -1,0 +1,65 @@
+---
+title: Orbitscale Verify
+description: Verify stored framework traces against source code and evidence to separate real vulnerabilities from false positives.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**Orbitscale Verify** (`orbverify`) is Orbitscale's built-in verification engine. Instead of trusting raw autonomous pentest or code-audit reports at face value, Verify reads stored `agent_traces` and local repository snapshots to independently audit every candidate finding.
+
+## Verification pipeline
+
+<Steps>
+1. **Trace collection & deduplication**
+
+   Collects stored `agent_traces` for the selected `scope_id` and frameworks, deduplicating candidates by fingerprint while preserving full multi-framework provenance.
+
+2. **Workspace assembly**
+
+   Writes candidate manifests and evidence briefs into an isolated per-task workspace, mounting available local repository snapshots read-only under `repos/` from `ORBITSCALE_DEEPSEC_REPO_ROOT`, `ORBITSCALE_DEEPAUDIT_REPO_ROOT`, and `ORBITSCALE_METIS_REPO_ROOT`.
+
+3. **Triage & evidence-grounded verification**
+
+   Triages each candidate once, then dispatches verifier workers to inspect trace evidence and mounted source code. Each worker emits a structured verdict:
+
+   - `confirmed` — independently verified against code or unambiguous runtime evidence
+   - `likely` — strong supporting evidence, minor gap remains
+   - `inconclusive` — insufficient evidence to confirm or refute
+   - `false_positive` — disproved by source inspection or falsification check
+
+   Every verdict includes confidence score, attacker path, falsification checks performed, missing evidence, remediation guidance, and a concrete PoC plan.
+
+4. **Gap merge & persistence**
+
+   Evaluates and merges coverage gaps, persists results to `orbverify_findings`, and records an `orbverify` trace. Operators can adjudicate individual findings and promote confirmed findings to canonical exposure findings.
+</Steps>
+
+<Aside type="tip" title="Zero shell or network access">
+Verifier workers are restricted to workspace file tools (`read`, `write`, `grep`, `find`, `ls`) inside their isolated task workspace, with mounted repositories under `repos/` read-only and **no shell execution or network access**. When no local source snapshot is mounted for a target, verdicts remain capped at `likely` or `inconclusive` rather than over-claiming `confirmed`.
+</Aside>
+
+## Configuration
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `ORBITSCALE_ORBVERIFY_BINARY` | `pi` | Verifier agent CLI binary |
+| `ORBITSCALE_ORBVERIFY_WORKSPACE_ROOT` | `/var/lib/orbitscale/orbverify/workspaces` | Per-task isolated workspace root |
+| `ORBITSCALE_ORBVERIFY_AI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible API endpoint |
+| `ORBITSCALE_ORBVERIFY_MODEL` | `openai/gpt-4o-mini` | Model used by triage and verifier workers |
+| `ORBITSCALE_ORBVERIFY_AI_API_KEY` | empty | Server-side key (falls back to provider/chain keys) |
+| `ORBITSCALE_ORBVERIFY_THINKING_LEVEL` | `high` | Reasoning effort level |
+| `ORBITSCALE_ORBVERIFY_CONCURRENCY` | `4` | Per-task parallel workers (`0` = unlimited) |
+| `ORBITSCALE_ORBVERIFY_MAX_GLOBAL_WORKERS` | `16` | Global concurrent worker cap across all tasks |
+| `ORBITSCALE_ORBVERIFY_TIMEOUT` | `0` | Overall task timeout (`0` = unlimited) |
+| `ORBITSCALE_ORBVERIFY_WORKER_TIMEOUT` | `5m` | Per-worker execution timeout |
+| `ORBITSCALE_ORBVERIFY_MAX_COST_USD` | `0` | Optional cost budget ceiling (`0` = unlimited) |
+
+## API & console routes
+
+- **Console:** `/ui/ops/frameworks/orbverify`
+- **API base:** `/v1/frameworks/orbverify/*`
+  - `POST /v1/frameworks/orbverify/tasks` — create task (`scope_id`, `name`, optional `goal`, `frameworks`, `concurrency`, `timeout_seconds`)
+  - `POST /v1/frameworks/orbverify/tasks/{id}/{stop,cancel,resume,retry,sync,promote}` — task lifecycle controls
+  - `GET /v1/frameworks/orbverify/tasks/{id}/stream` — live SSE progress stream
+  - `GET /v1/frameworks/orbverify/tasks/{id}/findings` — list verified findings
+  - `POST /v1/frameworks/orbverify/tasks/{id}/findings/{findingId}/adjudicate` — record analyst adjudication

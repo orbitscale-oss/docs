@@ -1,0 +1,93 @@
+---
+title: Code Scanning Frameworks
+description: Setup and configuration for DeepSec, Metis, and DeepAudit AI source-code security scanners.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Orbitscale integrates three AI-assisted source-code security scanners. Repositories can be staged under each framework's tenant namespace (`<repo-root>/<org-id>/<repo-name>`) or added once from the [Orchestrator](/platform/orchestrator/) across all enabled code scanners.
+
+## DeepSec
+
+Vercel's AI vulnerability scanner (`deepsec@2.3.16`). Orbitscale runs the pinned CLI inside one isolated workspace per task and preserves state across stop, resume, and retry.
+
+Use the prebuilt image (`ghcr.io/orbitscale-oss/orbitscale-deepsec:latest` / `deploy/deepsec/Dockerfile`), or apply `python3 deploy/deepsec/patch-cli.py` after installing `deepsec@2.3.16` locally. The patch script adds structured Pi reasoning/tool-arg progress events, workspace `node_modules` reuse, and custom OpenAI-compatible provider routing without a Vercel account.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `ORBITSCALE_DEEPSEC_BINARY` | `/opt/orbitscale/deepsec/node_modules/.bin/deepsec` | Path to patched `deepsec` binary |
+| `ORBITSCALE_DEEPSEC_REPO_ROOT` | `/var/lib/orbitscale/deepsec/repos` | Tenant repository directory (`<root>/<org-id>/<repo>`) |
+| `ORBITSCALE_DEEPSEC_WORKSPACE_ROOT` | `/var/lib/orbitscale/deepsec/workspaces` | Per-task isolated workspace root |
+| `ORBITSCALE_DEEPSEC_PI_AGENT_DIR` | `/opt/orbitscale/deepsec/pi-agent` | Generated Pi model catalog directory |
+| `ORBITSCALE_DEEPSEC_NODE_MODULES` | empty | Optional override (auto-detected from binary) |
+| `ORBITSCALE_DEEPSEC_AI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
+| `ORBITSCALE_DEEPSEC_MODEL` | `openai/gpt-4o-mini` | Model (`<provider>/<model>` or unprefixed) |
+| `ORBITSCALE_DEEPSEC_AI_API_KEY` | empty | Server-side LLM key (falls back to `ORBITSCALE_SHANNON_AI_API_KEY`) |
+| `ORBITSCALE_DEEPSEC_THINKING_LEVEL` | `high` | Reasoning effort level |
+| `ORBITSCALE_DEEPSEC_CONCURRENCY` | `2` | Per-task worker concurrency |
+| `ORBITSCALE_DEEPSEC_MODEL_CONTEXT_WINDOW` | `128000` | Model context window size |
+| `ORBITSCALE_DEEPSEC_MODEL_MAX_TOKENS` | `32768` | Maximum output tokens |
+
+- **Commands:** `init`, `setup`, `init-project`, `scan`, `process`, `report`, `revalidate`, `enrich`, `triage`, `status`, `export`, `metrics`, `sandbox`, `sandbox-all`.
+- **Controls:** Stop, resume, retry, follow-up commands, export, confined workspace artifact download, and report. Pass `timeout_seconds` per task (`0` = unlimited).
+- **Routes / UI:** `/v1/frameworks/deepsec/*` · `/ui/ops/frameworks/deepsec`
+
+---
+
+## Metis
+
+Arm's AI security code-review CLI ([arm/metis](https://github.com/arm/metis), pinned `metis-v2.2.0`). Orbitscale copies the selected tenant repository into `<workspace-root>/<org>/<task>/repo`, generates a per-task `metis.yaml` without writing API keys to disk, and invokes either a local Python venv or the `ghcr.io/orbitscale-oss/orbitscale-metis:latest` container (`deploy/metis/`).
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `ORBITSCALE_METIS_BINARY` | `metis` | Host CLI binary path (native mode) |
+| `ORBITSCALE_METIS_VENV` | empty | Optional host virtualenv path |
+| `ORBITSCALE_METIS_CONTAINER` | empty | Docker image name to run in container mode (e.g. `ghcr.io/orbitscale-oss/orbitscale-metis:latest`) |
+| `ORBITSCALE_METIS_CONTAINER_BINARY` | `metis` | Binary inside the container image |
+| `ORBITSCALE_METIS_REPO_ROOT` | `/var/lib/orbitscale/metis/repos` | Tenant repository directory (`<root>/<org-id>/<repo>`) |
+| `ORBITSCALE_METIS_WORKSPACE_ROOT` | `/var/lib/orbitscale/metis/workspaces` | Preserved per-task workspaces and reports |
+| `ORBITSCALE_METIS_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible chat model endpoint |
+| `ORBITSCALE_METIS_MODEL` | `gpt-4o-mini` | Review model name |
+| `ORBITSCALE_METIS_API_KEY` | empty | Passed as `OPENAI_API_KEY` at runtime (falls back to Shannon/DeepSec keys) |
+| `ORBITSCALE_METIS_EMBEDDING_MODEL` | `text-embedding-3-large` | Embedding model (used only by `index`, `update`, `ask`) |
+| `ORBITSCALE_METIS_EMBEDDING_BASE_URL` | defaults to `ORBITSCALE_METIS_BASE_URL` (`https://api.openai.com/v1`) | Embedding API endpoint |
+| `ORBITSCALE_METIS_BACKEND` | `chroma` | Vector backend (`chroma`, `postgres`, `qdrant`) |
+| `ORBITSCALE_METIS_CHROMA_DIR` | empty | Optional global Chroma persistence root |
+| `ORBITSCALE_METIS_CHECKPOINTS` | `true` | Enable resumable checkpoints |
+| `ORBITSCALE_METIS_TIMEOUT` / `_CONCURRENCY` | `0` / `0` | Unlimited / default |
+| `ORBITSCALE_METIS_MAX_WORKERS` / `_MAX_TOKEN_LENGTH` | `0` / `0` | Metis worker and token caps |
+| `ORBITSCALE_METIS_MAX_ACTIVE_NODES` / `_MAX_CONCURRENT_EXECUTIONS` | `0` / `0` | Graph execution concurrency caps |
+| `ORBITSCALE_METIS_REVIEW_INCLUDE_PATHS` / `_EXCLUDE_PATHS` | empty | Path filters |
+| `ORBITSCALE_METIS_FORMATS` | `json,sarif,html,csv` | Output report formats |
+| `ORBITSCALE_METIS_LOG_LEVEL` | `ERROR` | CLI log verbosity |
+
+<Aside type="tip">
+Review commands (`init`, `review_code`, `review_dir`, `review_file`, `review_patch`, `triage`) do **not** require an embeddings endpoint. Only `index`, `update`, and `ask` contact `ORBITSCALE_METIS_EMBEDDING_BASE_URL`. Native host venv mode avoids Docker socket access completely.
+</Aside>
+
+- **Routes / UI:** `/v1/frameworks/metis/*` · `/ui/ops/frameworks/metis`
+
+---
+
+## DeepAudit
+
+Connects to [DeepAudit](https://github.com/lintsinghua/DeepAudit) (`v4.0.5`), a separate FastAPI, PostgreSQL, and Redis service with Docker sandboxes (`deploy/deepaudit/`).
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `ORBITSCALE_DEEPAUDIT_URL` | empty | Private DeepAudit API URL (`/api/v1` accepted) |
+| `ORBITSCALE_DEEPAUDIT_EMAIL` | empty | DeepAudit account email |
+| `ORBITSCALE_DEEPAUDIT_PASSWORD` | empty | DeepAudit account password |
+| `ORBITSCALE_DEEPAUDIT_TOKEN` | empty | Optional bearer token alternative |
+| `ORBITSCALE_DEEPAUDIT_REPO_ROOT` | `/var/lib/orbitscale/deepaudit/repos` | Local repository root |
+| `ORBITSCALE_DEEPAUDIT_WORKSPACE_ROOT` | `/var/lib/orbitscale/deepaudit/workspaces` | Task workspace root |
+| `ORBITSCALE_DEEPAUDIT_ZIP_STAGING_ROOT` | `/var/lib/orbitscale/deepaudit/workspaces/zips` | Zip staging directory for local repository uploads |
+| `ORBITSCALE_DEEPAUDIT_LLM_BASE_URL` | `https://api.openai.com/v1` | Display/default LLM base URL |
+| `ORBITSCALE_DEEPAUDIT_MODEL` | `gpt-4o-mini` | Display/default model name |
+| `ORBITSCALE_DEEPAUDIT_SYNC_INTERVAL` | `30s` | Background sync cadence |
+| `ORBITSCALE_DEEPAUDIT_TIMEOUT` | `60s` | Upstream HTTP timeout |
+
+- **Provider configuration:** Configure `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` inside the DeepAudit stack (`deploy/deepaudit/.env`).
+- **Repositories:** Supports both remote Git URLs and local repositories (`local:<name>` staged via zip).
+- **Controls:** Start, cancel/stop, resume, retry, sync, and delete.
+- **Routes / UI:** `/v1/frameworks/deepaudit/*` · `/ui/ops/frameworks/deepaudit`

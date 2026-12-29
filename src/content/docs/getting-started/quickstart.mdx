@@ -1,0 +1,79 @@
+---
+title: Quickstart
+description: Launch Orbitscale and PostgreSQL locally with Docker Compose in under two minutes.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+The fastest way to run Orbitscale is with Docker Engine and Compose v2 (`2.24+`). The core stack starts PostgreSQL 16 and the Orbitscale server with its embedded web console—no Docker socket mount or external LLM key is required to get started.
+
+## Start the core stack
+
+<Steps>
+1. **Clone the repository**
+
+   ```bash
+   git clone https://github.com/orbitscale-oss/orbitscale.git
+   cd orbitscale
+   ```
+
+2. **Generate `.env` with strong random secrets**
+
+   ```bash
+   ./scripts/selfhost.sh
+   ```
+
+   `scripts/selfhost.sh` copies `.env.example` to `.env`, generates strong random values for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY`, sets file mode `600`, and prints the one-time bootstrap operator key.
+
+3. **Start Postgres and Orbitscale**
+
+   ```bash
+   docker compose up -d
+   ```
+
+   This pulls the prebuilt `ghcr.io/orbitscale-oss/orbitscale:latest` image (supporting `linux/amd64` and `linux/arm64`) and runs database migrations automatically on startup. To build from source instead, run `docker compose up -d --build`.
+
+4. **Verify health and readiness**
+
+   ```bash
+   curl -fsS http://127.0.0.1:8080/healthz
+   curl -fsS http://127.0.0.1:8080/readyz
+   ```
+
+   Both endpoints return HTTP `200` once PostgreSQL migrations complete.
+
+5. **Open the console**
+
+   Visit `http://127.0.0.1:8080/ui/login` and sign in with the `ORBITSCALE_BOOTSTRAP_KEY` generated in step 2.
+</Steps>
+
+<Aside type="note" title="Bootstrap key behavior">
+`ORBITSCALE_BOOTSTRAP_KEY` is only inserted when the `api_keys` table is empty on first boot. If you lose it or want scoped keys for day-to-day work, mint a new key via the CLI:
+
+```bash
+docker compose exec orbitscale orbitscale keys create \
+  --name operator \
+  --scopes search,scan,agent,admin
+```
+</Aside>
+
+## Verify with the smoke test
+
+Orbitscale ships a built-in smoke test that checks API health, authentication, and core endpoints against your running Compose stack:
+
+```bash
+make selfhost-smoke
+```
+
+## What's running by default
+
+- **Orbitscale server + UI:** Bound to loopback only (`127.0.0.1:8080`), running with a read-only root filesystem and `no-new-privileges:true`.
+- **PostgreSQL 16:** Exposed only on the private Compose network (`expose: ["5432"]`), backed by the `orbitscale-pgdata` named volume.
+- **Intel Feed sync:** Enabled by default (`ORBITSCALE_INTEL_SYNC=true`), populating advisories and exploit intelligence from 65 built-in feeds.
+- **Public IP scanning:** Disabled by default (`ORBITSCALE_ALLOW_PUBLIC_SCANNING=false`) until you explicitly opt in.
+
+## Next steps
+
+- Complete [Your First Scan](/getting-started/first-scan/) to verify a target scope and run recon or framework tasks.
+- Review [TLS, Hardening & Backups](/self-hosting/tls-and-hardening/) before exposing the console behind a reverse proxy.
+- Connect optional frameworks in the [Frameworks Overview](/frameworks/).

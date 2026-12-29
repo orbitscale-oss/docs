@@ -1,0 +1,121 @@
+---
+title: Search & Query Language
+description: Query inventoried hosts, services, HTTP/TLS/SSH banners, CVEs, JARM/HASSH fingerprints, and reachability paths.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Orbitscale includes a structured search engine backed by PostgreSQL indexes. Every query runs through a strict parser, cost estimator (`ORBITSCALE_QUERY_MAX_COST`, default `200`), and statement timeout (`ORBITSCALE_QUERY_TIMEOUT`, default `10s`) before hitting the database.
+
+![Orbitscale search workspace](../../../assets/screenshots/search.png)
+
+## Query syntax
+
+Combine `field:value` predicates with `AND` (implicit), `OR`, `NOT` (or `-`), parentheses, quotes for phrases, comparison operators (`>`, `>=`, `<`, `<=`), comma lists, and `*`/`?` globs:
+
+```text
+port:443 tls.expired:false cve.has_kev:true
+product:openssh version:9.6* NOT country:US
+http.title:"admin login" (port:8080 OR port:8443)
+path.from:internet path.auth:none exposure.origin_bypass:true
+```
+
+<Aside type="note">
+Service-level terms combined with `AND` are evaluated against the **same** service row. Negations (such as `NOT port:22`) are host-level: *"this host has no open port 22."*
+</Aside>
+
+## Searchable fields
+
+Fetch the live machine-readable schema at any time via `GET /v1/schema` or the MCP `schema` tool.
+
+### Host identity & inventory
+
+| Field | Aliases | Type | Example |
+| --- | --- | --- | --- |
+| `ip` | `net`, `cidr` | IP / CIDR / glob | `ip:10.0.0.0/24`, `ip:192.0.2.*` |
+| `hostname` | `host` | text | `hostname:*.internal` |
+| `domain` | — | text | `domain:example.com` |
+| `country` | — | exact | `country:DE` |
+| `country_name` | — | text | `country_name:germany` |
+| `region`, `city` | — | text | `city:frankfurt` |
+| `asn` | — | int | `asn:13335`, `asn:>64500` |
+| `as_name` | `isp` | text | `as_name:cloudflare` |
+| `org` | — | text | `org:acme` |
+| `os` | — | text | `os:linux` |
+| `tag` | `tags` | text | `tag:cdn` |
+| `first_seen`, `last_seen` | — | time / duration | `first_seen:>7d`, `last_seen:<1h` |
+| `asset.criticality` | — | exact | `asset.criticality:critical` |
+
+### Services & banners
+
+| Field | Aliases | Type | Example |
+| --- | --- | --- | --- |
+| `port` | — | int / list | `port:443`, `port:80,443`, `port:>1024` |
+| `transport` | `proto` | exact | `transport:tcp` |
+| `protocol` | — | exact | `protocol:https` |
+| `product`, `version` | — | text | `product:nginx version:1.24.*` |
+| `cpe` | — | text | `cpe:cpe:/a:openbsd:openssh` |
+| `banner`, `banner_hash` | — | text / exact | `banner:openssh` |
+| `state` | — | exact | `state:open` |
+| `confidence` | — | int | `confidence:>=80` |
+| `source` | — | exact | `source:nmap` (`probe`, `nmap`, `zgrab2`, `jsonl`) |
+| `script.id`, `script.output` | `script` | text | `script.id:http-title` |
+
+### HTTP, TLS, SSH & fingerprints
+
+| Field | Aliases | Example |
+| --- | --- | --- |
+| `http.title`, `http.server`, `http.status` | — | `http.status:200 http.server:nginx` |
+| `http.content_type`, `http.url` | — | `http.content_type:json` |
+| `http.body`, `http.body_hash` | — | `http.body:swagger` |
+| `favicon.hash` | `favicon`, `http.favicon_hash` | `favicon.hash:-123456` (Shodan-compatible MMH3) |
+| `tls.subject`, `tls.subject_cn` | `cert.subject`, `cert.cn`, `tls.cn` | `tls.subject_cn:example.com` |
+| `tls.issuer`, `tls.issuer_cn` | `cert.issuer`, `cert.issuer_cn` | `tls.issuer_cn:"let's encrypt"` |
+| `tls.sans` | `cert.sans` | `tls.sans:api.example.com` |
+| `tls.sha256`, `tls.serial` | `cert.sha256`, `cert.fingerprint`, `cert.serial` | `tls.sha256:<hex>` |
+| `tls.version`, `tls.cipher`, `tls.key_bits` | — | `tls.version:tls1.3 tls.key_bits:<2048` |
+| `tls.not_after`, `tls.expired`, `tls.self_signed` | — | `tls.not_after:<30d tls.self_signed:true` |
+| `ssh.banner`, `ssh.product`, `ssh.version`, `ssh.os` | — | `ssh.product:openssh` |
+| `jarm` | — | `jarm:3fd21b20d0000000000000000000000000000000000000000000000000000000` |
+| `hassh` | — | `hassh:<md5>` |
+| `has` | — | `has:http`, `has:tls`, `has:cert`, `has:banner`, `has:favicon`, `has:jarm`, `has:hassh`, `has:ssh`, `has:script`, `has:product` |
+
+#### Advanced fingerprinting (`jarm` & `hassh`)
+
+`hassh` is collected automatically on SSH services from the version exchange and KEXINIT algorithms. `jarm` is opt-in (10 TLS handshakes per service):
+
+```bash
+orbitscale scan --target 10.0.0.0/24 --ports 443,8443 --modules tcp,tls,http,jarm
+orbitscale search --q 'has:jarm'
+orbitscale search --q 'has:hassh'
+```
+
+### CVEs & vulnerability intelligence
+
+| Field | Aliases | Example |
+| --- | --- | --- |
+| `cve` | `cve.id`, `cve_id` | `cve:CVE-2024-6387` |
+| `cve.severity` | — | `cve.severity:critical` (`critical`, `high`, `medium`, `low`) |
+| `cve.kev`, `cve.has_kev` | — | `cve.has_kev:true` |
+| `cve.epss` | — | `cve.epss:>0.5` |
+| `cve.cvss`, `cve.max_cvss` | — | `cve.max_cvss:>=9` |
+| `cve.published`, `cve.kev_due` | — | `cve.published:>30d`, `cve.kev_due:<7d` |
+| `cve.count` | — | `cve.count:>0` |
+| `vuln` | `vulnerable` | `vuln:true` |
+
+### Reachability graph & exposure predicates
+
+Reachability predicates evaluate bounded, cycle-safe paths (max depth 6) over stored graph observations—they never claim a path without stored evidence:
+
+| Field | Example | Description |
+| --- | --- | --- |
+| `path.from` | `path.from:internet` | Host is reachable from `internet`, `kind:key`, or node ID |
+| `path.to` | `path.to:critical` | Host can reach `critical`, `admin`, `data_store`, or `kind:key` |
+| `path.via` | `path.via:origin` | Reachable path traverses entity (`origin`, `tool`, etc.) |
+| `path.depth` | `path.depth:<=3` | Hop depth from internet (max `6`) |
+| `path.auth` | `path.auth:none` | Auth on reachable endpoint (`none`, `basic`, `apikey`, `unknown`) |
+| `path.risk` | `path.risk:>=high` | Computed path risk (`critical`, `high`, `medium`, `low`, `info`) |
+| `path.verified` | `path.verified:true` | Every edge on the path has observed evidence |
+| `exposure.origin_bypass` | `exposure.origin_bypass:true` | Observed direct-origin (WAF bypass) path |
+| `exposure.unauth` | `exposure.unauth:true` | Unauthenticated reachable endpoint |
+| `exposure.agent_tool` | `exposure.agent_tool:true` | Unauthenticated reachable MCP/tool capability |

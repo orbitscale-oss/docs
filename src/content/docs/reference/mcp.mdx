@@ -1,0 +1,69 @@
+---
+title: MCP Server
+description: Connect AI coding and security assistants to Orbitscale over Streamable HTTP or stdio MCP.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+Orbitscale ships a built-in Model Context Protocol (MCP) server so AI agents and IDE assistants can query inventory, inspect CVEs, monitor changes, and manage scans safely through scoped API keys.
+
+## Connecting a client
+
+<Tabs>
+  <TabItem label="Streamable HTTP (/mcp)">
+    The Orbitscale server exposes Streamable HTTP MCP directly at `/mcp`, authenticated with `Authorization: Bearer <api-key>` (minimum scope: `search`; `scan` required for `list_scans`, `get_scan`, `start_scan`, and `cancel_scan`):
+
+    ```json
+    {
+      "mcpServers": {
+        "orbitscale": {
+          "url": "http://127.0.0.1:8080/mcp",
+          "headers": {
+            "Authorization": "Bearer <your-api-key>"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+  <TabItem label="Stdio proxy (orbitscale mcp)">
+    For clients that launch local stdio MCP servers, use `orbitscale mcp`:
+
+    ```json
+    {
+      "mcpServers": {
+        "orbitscale": {
+          "command": "orbitscale",
+          "args": ["mcp", "--server", "http://127.0.0.1:8080"],
+          "env": {
+            "ORBITSCALE_API_KEY": "<your-api-key>"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+<Aside type="tip" title="Use a read-only key for recon assistants">
+Mint a dedicated `search`-only API key (`orbitscale keys create --name mcp-readonly --scopes search`) when connecting external assistants that should inspect inventory and CVEs without queueing scans.
+</Aside>
+
+## Available MCP tools
+
+| Tool | Access | Description |
+| --- | --- | --- |
+| `schema` | Read-only | Return the authoritative query schema (fields, types, aliases, examples) |
+| `search` | Read-only | Execute an Orbitscale structured query across hosts, services, CVEs, and reachability paths |
+| `get_host` | Read-only | Fetch full host details, open ports, banners, certificates, and matched CVEs for one IP |
+| `enrich_ip` | Read-only | Return a compact IP enrichment view for triage and decision pipelines |
+| `facets` | Read-only | Aggregate counts for a field (e.g., `product`, `port`, `country`, `cve.severity`) with optional query filter |
+| `cve_lookup` | Read-only | Look up one CVE with CVSS, CISA KEV status, EPSS score, affected CPEs, and exposed host count |
+| `list_cves` | Read-only | Search the CVE catalog by text, severity, KEV status, or minimum CVSS |
+| `vuln_stats` | Read-only | Return CVE catalog size, KEV totals, severity breakdown, top exposed CVEs, and last sync time |
+| `stats` | Read-only | Return inventory host/service totals and top ports, products, and countries |
+| `changes` | Read-only | Stream `host.new` and `service.new` events after a numeric cursor (`next_since_id`) |
+| `list_scans` | Read-only (`scan` scope) | List recent scan jobs with status and progress counters |
+| `get_scan` | Read-only (`scan` scope) | Inspect live pending/leased/done/failed task counts and discovered hosts for one scan |
+| `start_scan` | Mutating (`scan`) | Queue an active scan with target CIDRs/hostnames, port preset/list, modules, and optional `egress_id` |
+| `cancel_scan` | Mutating (`scan`) | Cancel a running scan and stop leasing its pending tasks |
