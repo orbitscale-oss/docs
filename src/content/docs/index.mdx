@@ -18,7 +18,7 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## What Orbitscale gives your team
 
@@ -35,29 +35,4 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   <Card title="Intel Feed & CVE Matching" icon="warning">
     Sync 65 built-in advisory and exploit feeds alongside NVD, CISA KEV, and EPSS data, matching vulnerabilities directly against your inventoried assets.
   </Card>
-</CardGrid>
-
-## Jump straight in
-
-<CardGrid>
-  <LinkCard
-    title="Self-host with Docker Compose"
-    description="Generate secrets and bring up Postgres and Orbitscale in under two minutes."
-    href="/getting-started/quickstart/"
-  />
-  <LinkCard
-    title="Configure Framework Bridges"
-    description="Connect Strix, ARTEX, PentAGI, Shannon, Cairn, DeepSec, Metis, and DeepAudit."
-    href="/frameworks/"
-  />
-  <LinkCard
-    title="Search & Query Language"
-    description="Filter hosts, banners, TLS certs, CVEs, JARM/HASSH, and reachability paths."
-    href="/platform/search-and-query/"
-  />
-  <LinkCard
-    title="HTTP API & MCP Reference"
-    description="Automate scans, ingest Nmap/JSONL data, or connect AI assistants over MCP."
-    href="/reference/api/"
-  />
 </CardGrid>
