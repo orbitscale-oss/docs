@@ -1,123 +1,50 @@
 ---
 title: Your First Scan
-description: Create a workspace, verify ownership of a scope, run a probe or scan, and review results.
+description: Set up your workspace and domain scope, launch frameworks from the Orchestrator, and review findings in the UI.
 ---
 
-import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import { Steps, Aside } from '@astrojs/starlight/components';
 
-Before Orbitscale allows active scans or offensive framework launches against a target, create a workspace (organization) and register an approved scope.
+Everything you need to onboard a target, run multi-framework scans, and triage verified findings is built directly into the Orbitscale web console.
 
-## End-to-end walkthrough
+## End-to-end UI walkthrough
 
 <Steps>
-1. **Export your API key for CLI or `curl` use**
+1. **Create your workspace and add a target domain**
 
-   ```bash
-   export ORBITSCALE_API_KEY="<your-bootstrap-or-operator-key>"
-   ```
+   After signing in at `/ui/login`, click **Add domain** (from System overview or the sidebar) to open **Setup progress** at `/ui/onboarding`:
 
-2. **Create a workspace (organization)**
+   - **Step 1 — Workspace:** Name your organization (for example `Security Engineering`).
+   - **Step 2 — Domain:** Enter an apex domain you own or are authorized to test (for example `acme.example`) and click **Add domain**.
 
-   In the UI, complete the onboarding prompt at `/ui/onboarding`, or call the API directly:
+   ![Orbitscale workspace and domain onboarding](../../../assets/screenshots/onboarding.png)
 
-   ```bash
-   curl -fsS -X POST http://127.0.0.1:8080/v1/orgs \
-     -H "Authorization: Bearer $ORBITSCALE_API_KEY" \
-     -H "Content-Type: application/json" \
-     -d '{"name":"Security Engineering"}'
-   ```
+   Domain scopes appear immediately in the **Domains** list with `verified` status in the self-hosted flow. Need optional cryptographic DNS/HTTP proof verification or non-domain scopes (`cidr`, `asn`, `cloud_account`)? See [Scopes & Authorization](/platform/scopes-and-authorization/).
 
-   Save the returned organization `id` (`ORG_ID`). All tenant-scoped API routes accept `X-Orbitscale-Org: <ORG_ID>`.
+2. **Launch frameworks from the Orchestrator**
 
-3. **Register a target scope**
+   Open **Orchestrator → Orchestrate frameworks** (`/ui/ops/orchestrator/orchestrate`):
 
-   Add a domain scope (bare hostname—no scheme, port, or wildcard) or a `cidr`, `asn`, or `cloud_account` scope:
+   - Choose your authorized scope in the **Authorized scope** dropdown.
+   - Select any combination of ready web-pentesting frameworks (`ARTEX`, `Strix`, `PentAGI`, `Shannon`, `Cairn`) and code-review frameworks (`DeepSec`, `DeepAudit`, `Metis`).
+   - For code-review frameworks, click **Add repo to all code review frameworks** to stage a Git repository once across every enabled code scanner.
+   - Leave **Run validation after scanning is done** toggled on so Orbitscale automatically correlates and verifies results once child tasks finish, then click **Start N scans** (for example **Start 3 scans**).
 
-   ```bash
-   curl -fsS -X POST http://127.0.0.1:8080/v1/scopes \
-     -H "Authorization: Bearer $ORBITSCALE_API_KEY" \
-     -H "X-Orbitscale-Org: $ORG_ID" \
-     -H "Content-Type: application/json" \
-     -d '{"kind":"domain","value":"example.com"}'
-   ```
+   ![Orchestrate frameworks screen](../../../assets/screenshots/orchestrate.png)
 
-   In the current self-hosted flow, `domain` scopes are auto-approved (`self_asserted`) on creation and also receive a 128-bit hex `challenge` if you want to record cryptographic proof of control. Non-domain scopes (`cidr`, `asn`, `cloud_account`) require manual admin approval (`POST /v1/scopes/{id}/verify` with `{"method":"manual","note":"..."}` using an unbound `admin` key).
+3. **Review normalized & verified findings**
 
-4. **Optionally publish and verify domain proof of control**
+   Open **Findings** (`/ui/findings`) to inspect every canonical finding across your connected frameworks in one stream. Use the quick filters (**All**, **Confirmed**, **Needs review**, **Critical**, **Open**), source selector, or search bar to narrow results, then expand any row to inspect **Evidence**, **Sources**, **Native framework data**, **Lifecycle**, and update canonical status or validation state.
 
-   To record live DNS TXT or HTTP `.well-known` verification for a domain scope:
+   ![Normalized findings table](../../../assets/screenshots/findings.png)
 
-   <Tabs>
-     <TabItem label="DNS TXT (recommended)">
-       Create a TXT record on your domain:
+4. **Explore inventoried hosts & services**
 
-       ```text
-       Name:  _orbitscale-challenge.example.com
-       Type:  TXT
-       Value: orbitscale-verification=<challenge>
-       ```
-     </TabItem>
-     <TabItem label="HTTP .well-known">
-       Serve the challenge string at:
+   Open **Search** (`/ui/search`) to query discovered hosts, open ports, HTTP/TLS/SSH metadata, JARM/HASSH fingerprints, matched CVEs, and reachability paths across your workspace.
 
-       ```text
-       https://example.com/.well-known/orbitscale-verification.txt
-       ```
-
-       With response body:
-
-       ```text
-       orbitscale-verification=<challenge>
-       ```
-     </TabItem>
-   </Tabs>
-
-5. **Run live scope verification (optional for domains)**
-
-   ```bash
-   curl -fsS -X POST "http://127.0.0.1:8080/v1/scopes/${SCOPE_ID}/verify" \
-     -H "Authorization: Bearer $ORBITSCALE_API_KEY" \
-     -H "X-Orbitscale-Org: $ORG_ID" \
-     -H "Content-Type: application/json" \
-     -d '{"method":"auto"}'
-   ```
-
-   With `method: "auto"`, Orbitscale checks DNS TXT first and falls back to HTTP `.well-known`, setting a proof expiry (`ORBITSCALE_PROOF_TTL`).
-
-6. **Run a local probe or full scan**
-
-   To test probing immediately without touching the database:
-
-   ```bash
-   docker compose exec orbitscale orbitscale probe \
-     --target 127.0.0.1 \
-     --ports 8080 \
-     --modules tcp,banner,http,favicon
-   ```
-
-   To run a persistent scan into your inventory using the inline embedded agent (default `--run=true`; requires a `scan,agent` key, or pass `--run=false` to queue for a separate [`--profile agent`](/self-hosting/docker-compose/#optional-compose-profiles) worker):
-
-   ```bash
-   docker compose exec orbitscale orbitscale scan \
-     --server http://127.0.0.1:8080 \
-     --key "$ORBITSCALE_API_KEY" \
-     --target 10.0.0.0/24 \
-     --ports 22,80,443,8080 \
-     --modules tcp,banner,tls,http,favicon,dns
-   ```
-
-   *(Valid `--modules` values are `tcp`, `banner`, `tls`, `http`, `favicon`, `dns`, `jarm`, `mqtt`, and `rdp`. SSH banner and HASSH fingerprinting run automatically under `banner`.)*
-
-7. **Query inventory or launch frameworks**
-
-   - Open `/ui/search` or run `orbitscale search --q 'port:443 tls.expired:false'` to explore discovered services.
-   - Open `/ui/ops/orchestrator` to launch connected web-pentest or code-review frameworks against your verified scope and automatically verify findings afterward.
+   ![Inventory search workspace](../../../assets/screenshots/search.png)
 </Steps>
 
-<Aside type="tip" title="Import existing scan data">
-Already have Nmap XML or JSONL results? You can populate Orbitscale's inventory immediately without running a new scan:
-
-```bash
-orbitscale ingest --server http://127.0.0.1:8080 --key "$ORBITSCALE_API_KEY" --type nmap scan.xml
-```
+<Aside type="tip" title="Prefer automation, CLI, or existing scan imports?">
+Every console action is backed by the [HTTP API](/reference/api/), [CLI](/reference/cli/), and [MCP Server](/reference/mcp/). If you already have Nmap XML or JSONL results, you can import them directly with `orbitscale ingest --type nmap scan.xml`.
 </Aside>

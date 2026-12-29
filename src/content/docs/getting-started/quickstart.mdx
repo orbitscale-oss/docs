@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Launch Orbitscale and PostgreSQL locally with Docker Compose in under two minutes.
+description: Launch Orbitscale and PostgreSQL locally with Docker Compose and sign in to the console.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
@@ -17,38 +17,23 @@ The fastest way to run Orbitscale is with Docker Engine and Compose v2 (`2.24+`)
    cd orbitscale
    ```
 
-2. **Generate `.env` with strong random secrets**
+2. **Generate `.env` and start Postgres + Orbitscale**
 
    ```bash
-   ./scripts/selfhost.sh
+   ./scripts/selfhost.sh --up
    ```
 
-   `scripts/selfhost.sh` copies `.env.example` to `.env`, generates strong random values for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY`, sets file mode `600`, and prints the one-time bootstrap operator key.
+   `scripts/selfhost.sh` copies `.env.example` to `.env`, generates strong random values for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY` (mode `600`), pulls the prebuilt `ghcr.io/orbitscale-oss/orbitscale:latest` image (`linux/amd64` and `linux/arm64`), runs database migrations automatically, and prints your one-time bootstrap operator key. Pass `--up --build` to build locally from source instead.
 
-3. **Start Postgres and Orbitscale**
+3. **Open the console and sign in**
 
-   ```bash
-   docker compose up -d
-   ```
+   Visit `http://127.0.0.1:8080/ui/login`. The top-right status indicator confirms server and database health (`ok` and `DB ok`) once migrations finish. Paste the `ORBITSCALE_BOOTSTRAP_KEY` printed in step 2 and click **Connect with API key**.
 
-   This pulls the prebuilt `ghcr.io/orbitscale-oss/orbitscale:latest` image (supporting `linux/amd64` and `linux/arm64`) and runs database migrations automatically on startup. To build from source instead, run `docker compose up -d --build`.
-
-4. **Verify health and readiness**
-
-   ```bash
-   curl -fsS http://127.0.0.1:8080/healthz
-   curl -fsS http://127.0.0.1:8080/readyz
-   ```
-
-   Both endpoints return HTTP `200` once PostgreSQL migrations complete.
-
-5. **Open the console**
-
-   Visit `http://127.0.0.1:8080/ui/login` and sign in with the `ORBITSCALE_BOOTSTRAP_KEY` generated in step 2.
+   ![Orbitscale sign-in screen](../../../assets/screenshots/login.png)
 </Steps>
 
 <Aside type="note" title="Bootstrap key behavior">
-`ORBITSCALE_BOOTSTRAP_KEY` is only inserted when the `api_keys` table is empty on first boot. If you lose it or want scoped keys for day-to-day work, mint a new key via the CLI:
+`ORBITSCALE_BOOTSTRAP_KEY` is only inserted when the `api_keys` table is empty on first boot. If you lose it or want least-privilege keys for teammates and automation, create a new key via the CLI (or `POST /v1/keys`):
 
 ```bash
 docker compose exec orbitscale orbitscale keys create \
@@ -56,14 +41,6 @@ docker compose exec orbitscale orbitscale keys create \
   --scopes search,scan,agent,admin
 ```
 </Aside>
-
-## Verify with the smoke test
-
-Orbitscale ships a built-in smoke test that checks API health, authentication, and core endpoints against your running Compose stack:
-
-```bash
-make selfhost-smoke
-```
 
 ## What's running by default
 
@@ -74,6 +51,6 @@ make selfhost-smoke
 
 ## Next steps
 
-- Complete [Your First Scan](/getting-started/first-scan/) to verify a target scope and run recon or framework tasks.
+- Complete [Your First Scan](/getting-started/first-scan/) to add a domain scope and launch your first orchestrated scan from the UI.
 - Review [TLS, Hardening & Backups](/self-hosting/tls-and-hardening/) before exposing the console behind a reverse proxy.
 - Connect optional frameworks in the [Frameworks Overview](/frameworks/).
