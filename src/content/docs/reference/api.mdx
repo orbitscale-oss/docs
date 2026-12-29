@@ -3,7 +3,7 @@ title: HTTP API
 description: REST API conventions, authentication, tenant scoping, and endpoint groups under /v1/.
 ---
 
-Orbitscale exposes a JSON REST API under `/v1/`. Authenticate with `Authorization: Bearer <api-key>` (or `X-API-Key: <api-key>`), and select a tenant workspace with `X-Orbitscale-Org: <org-id>` (aliases: `X-Org-ID` or `?org_id=`):
+Orbitscale exposes a JSON REST API under `/v1/`. Authenticate with `Authorization: Bearer <api-key>` or `X-API-Key: <api-key>`, and select a tenant workspace with `X-Orbitscale-Org: <org-id>` (aliases: `X-Org-ID` or `?org_id=`):
 
 ```http
 Authorization: Bearer <api-key>
@@ -11,72 +11,75 @@ X-Orbitscale-Org: <org-id>
 ```
 
 Machine-readable discovery endpoints require no authentication:
-- `GET /v1/schema` — complete list of searchable query fields, types, aliases, and examples
-- `GET /v1/capabilities` — server capabilities and endpoint index
-- `GET /v1/version` — build version and commit metadata
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/schema` | Full list of searchable query fields, types, aliases, and examples |
+| `GET /v1/capabilities` | Server capabilities and endpoint index |
+| `GET /v1/version` | Build version and commit metadata |
 
 ## Endpoint groups
 
-### Health & observability
+### Health and observability
 
-| Method & Path | Auth | Purpose |
+| Method and Path | Auth | Purpose |
 | --- | --- | --- |
-| `GET /healthz`, `GET /v1/health` | Public | Liveness check |
-| `GET /readyz`, `GET /v1/ready` | Public | Readiness check (verifies PostgreSQL connectivity) |
+| `GET /healthz`, `GET /v1/health` | Public | Liveness probe |
+| `GET /readyz`, `GET /v1/ready` | Public | Readiness probe (reports whether PostgreSQL responds) |
 | `GET /metrics` | Global admin (`search`) | Prometheus metrics |
 
-### Identity, organizations & scopes
+### Identity, organizations, and scopes
 
-| Method & Path | Scope | Purpose |
+| Method and Path | Scope | Purpose |
 | --- | --- | --- |
 | `GET /v1/auth/session` | Session / key | Inspect active key identity, scopes, and organizations |
 | `GET /v1/orgs`, `GET /v1/orgs/{id}`, `GET /v1/orgs/{id}/assets` | Authenticated | List workspaces and inspect tenant assets |
 | `POST /v1/orgs` | Unbound global `admin` | Create a new workspace (organization) |
 | `GET /v1/scopes`, `GET /v1/scopes/{id}` | Authenticated | List and inspect target scopes |
 | `POST /v1/scopes` | `scan` | Register a target scope (`domain`, `cidr`, `asn`, `cloud_account`) |
-| `POST /v1/scopes/{id}/verify` | `scan` (unbound `admin` for `manual` / non-domain) | Verify domain proof (`auto`, `dns`, `http`) or approve non-domain scopes (`manual`) |
-| `GET /v1/scopes/{id}/assets`, `GET /v1/scopes/{id}/verifications` | Authenticated | Inspect scope assets and verification history |
+| `POST /v1/scopes/{id}/verify` | `scan` (unbound `admin` for `manual` or non-domain) | Prove domain ownership (`auto`, `dns`, `http`) or approve non-domain scopes (`manual`) |
+| `GET /v1/scopes/{id}/assets`, `GET /v1/scopes/{id}/verifications` | Authenticated | Inspect scope assets and proof history |
 | `GET/POST /v1/keys`, `DELETE /v1/keys/{id}` | Global admin | Manage API keys |
-| `GET /v1/audit`, `GET /v1/audit/export` | Global admin | Inspect and export audit trail |
+| `GET /v1/audit`, `GET /v1/audit/export` | Global admin | Inspect and export the audit trail |
 
-### Search, inventory, ingest & scans
+### Search, inventory, ingest, and scans
 
-| Method & Path | Scope | Purpose |
+| Method and Path | Scope | Purpose |
 | --- | --- | --- |
-| `GET/POST /v1/search` | `search` | Structured host/service/graph query |
+| `GET/POST /v1/search` | `search` | Structured host, service, and graph query |
 | `GET /v1/hosts/{ip}` | `search` | Full host detail and service history |
-| `GET /v1/facets`, `GET /v1/stats`, `GET /v1/enrich`, `GET /v1/changes` | `search` | Aggregations, inventory totals, enrichment, change feed |
+| `GET /v1/facets`, `GET /v1/stats`, `GET /v1/enrich`, `GET /v1/changes` | `search` | Aggregations, inventory totals, enrichment, and change feed |
 | `POST /v1/ingest/hosts`, `/v1/ingest/nmap`, `/v1/ingest/jsonl` | `ingest` | Import host snapshots, Nmap XML, or JSONL |
 | `GET/POST /v1/scans`, `GET /v1/scans/{id}`, `POST /v1/scans/{id}/cancel` | `scan` | Create, monitor, and cancel scans |
-| `GET/POST /v1/targets`, `DELETE /v1/targets/{id}`, `POST /v1/targets/{id}/refresh` | Global admin | Manage CIDR/ASN/country target sources |
+| `GET/POST /v1/targets`, `DELETE /v1/targets/{id}`, `POST /v1/targets/{id}/refresh` | Global admin | Manage CIDR, ASN, and country target sources |
 | `GET/POST /v1/exclusions`, `DELETE /v1/exclusions/{id}` | Global admin | Manage global scan exclusions |
 | `GET/POST /v1/webhooks`, `DELETE /v1/webhooks/{id}` | Global admin | Configure event webhooks |
 
-### CVEs, intelligence & exposure findings
+### CVEs, intelligence, and exposure findings
 
-| Method & Path | Scope | Purpose |
+| Method and Path | Scope | Purpose |
 | --- | --- | --- |
 | `GET /v1/cves`, `GET /v1/cves/{id}`, `GET /v1/vulns/stats` | `search` | Query CVE catalog and exposure totals |
-| `POST /v1/cves/import`, `POST /v1/cves/rematch` | Global admin (`ingest`/`admin`) | Import CVEs and trigger rematch |
+| `POST /v1/cves/import`, `POST /v1/cves/rematch` | Global admin (`ingest` / `admin`) | Import CVEs and trigger rematch |
 | `GET /v1/intel`, `/v1/intel/sources`, `/v1/intel/stats`, `/v1/intel/runs`, `/v1/intel/{id}` | `search` | Read intel feed and source health |
 | `POST /v1/intel/sync`, `POST /v1/intel/sources`, `POST /v1/intel/sources/{id}/sync` | Global admin | Register custom feeds and trigger syncs |
 | `GET /v1/vuln-alerts`, `POST /v1/vuln-alerts/{id}/read`, `POST /v1/vuln-alerts/resync` | `search` / `scan` | Asset-matched vulnerability alerts |
 | `GET /v1/exposure-findings*`, `PATCH /v1/exposure-findings/{id}` | `search` / `scan` | List, inspect, and update canonical exposure findings across all sources |
 | `GET /v1/agent-traces`, `/v1/agent-traces/{id}`, `/v1/agent-traces/{id}/download` | `search` | Inspect and download stored framework agent traces |
 
-### Orchestrator & validations
+### Orchestrator and validations
 
-| Method & Path | Scope | Purpose |
+| Method and Path | Scope | Purpose |
 | --- | --- | --- |
 | `GET/POST /v1/orchestrator/orchestrations`, `GET /v1/orchestrator/orchestrations/{id}` | `search` / `scan` | Register and monitor multi-framework campaign task groups |
-| `GET/POST /v1/orchestrator/runs`, `/runs/{id}/{steps,events,stream,stop}` | `search` / `scan` | Manage orchestrator analysis runs and SSE streams |
+| `GET/POST /v1/orchestrator/runs`, `/runs/{id}/{steps,events,stream,stop}` | `search` / `scan` | Manage orchestrator analysis passes and SSE streams |
 | `GET /v1/orchestrator/overview`, `/findings`, `/chains` | `search` | Normalized findings and multi-step attack chains |
 | `POST /v1/orchestrator/findings/{id}/validate`, `GET/POST /v1/orchestrator/validations` | `search` (`GET`) / `scan` (`POST`) | List and trigger canonical finding validations |
 | `GET/POST /v1/validations`, `/validations/{id}/{approve,cancel}` | `search` / `scan` | Approval-gated active validation plans |
 
-### Frameworks & PCAP traffic
+### Frameworks and PCAP traffic
 
-Every connected framework exposes a consistent API surface for `status`, `options`, `tasks`, `detail`, `events`/`stream` (SSE), lifecycle controls (`control`, `stop`, `resume`, `retry`, `extend`, `sync`), `assets`, `findings`, `usage`, and `export`/`report`/`artifacts`:
+Every connected framework exposes a consistent API surface for `status`, `options`, `tasks`, `detail`, `events`, `stream` (SSE), lifecycle controls (`control`, `stop`, `resume`, `retry`, `extend`, `sync`), `assets`, `findings`, `usage`, `export`, `report`, and `artifacts`:
 
 - `/v1/artex/*`
 - `/v1/frameworks/pentagi/*`
@@ -88,12 +91,17 @@ Every connected framework exposes a consistent API surface for `status`, `option
 - `/v1/frameworks/metis/*`
 - `/v1/frameworks/orbverify/*`
 
-Shared framework endpoints:
-- `GET /v1/frameworks/usage` — aggregated LLM token and cost ledger across frameworks
-- `GET /v1/frameworks/egress` — egress configuration status
-- `GET /v1/frameworks/traffic` & `GET /v1/frameworks/traffic/{filename}` (Global admin) — list and download recorded `traffic-<framework>-<YYYY-MM-DD>.pcap` captures
+Shared framework endpoints cover token usage, egress status, and PCAP downloads:
 
-### Scanning agents & admin controls
+| Endpoint | Scope | Purpose |
+| --- | --- | --- |
+| `GET /v1/frameworks/usage` | `search` | Aggregated LLM token and cost ledger across frameworks |
+| `GET /v1/frameworks/egress` | `search` | Egress configuration status |
+| `GET /v1/frameworks/traffic`, `GET /v1/frameworks/traffic/{filename}` | Global admin | List and download recorded `traffic-<framework>-<YYYY-MM-DD>.pcap` captures |
 
-- **Agents (`agent` scope):** `POST /v1/agents/register`, `POST /v1/agents/heartbeat`, `GET /v1/agents`, `POST /v1/agent/lease`, `POST /v1/agent/tasks/{id}/{heartbeat,complete,fail}`, `GET /v1/agent/stats`, `GET /v1/agent/tasks`
-- **Admin (`admin` scope):** `/v1/admin/orgs*`, `/v1/admin/scopes*`, `/v1/admin/summary`, `/v1/admin/kill-switch`, `/v1/admin/failed-proofs`, `/v1/admin/cve-sync`
+### Scanning agents and admin controls
+
+| Group | Scope | Endpoints |
+| --- | --- | --- |
+| Agents | `agent` | `POST /v1/agents/register`, `POST /v1/agents/heartbeat`, `GET /v1/agents`, `POST /v1/agent/lease`, `POST /v1/agent/tasks/{id}/{heartbeat,complete,fail}`, `GET /v1/agent/stats`, `GET /v1/agent/tasks` |
+| Admin | `admin` | `/v1/admin/orgs*`, `/v1/admin/scopes*`, `/v1/admin/summary`, `/v1/admin/kill-switch`, `/v1/admin/failed-proofs`, `/v1/admin/cve-sync` |

@@ -1,47 +1,49 @@
 ---
 title: Build from Source
-description: Compile the Go server, embedded React console, and run unit and integration tests locally.
+description: Compile the Go server and embedded React console, and do unit and integration tests locally.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-If you are contributing to Orbitscale or running without Docker for the core binary, you can build the single self-contained binary directly from source.
+If you contribute to Orbitscale or operate the core binary without Docker, you can compile the single self-contained binary from source.
 
 ## Prerequisites
 
-- **Go** `1.27+`
-- **Node.js** `22+` and `npm`
-- **PostgreSQL** `16` with `pgcrypto` and `pg_trgm` extensions
-- **ripgrep** (`rg`) if using local code-audit connectors
+Install these tools on the build host:
+
+- Go `1.27+`
+- Node.js `22+` and `npm`
+- PostgreSQL `16` with the `pgcrypto` and `pg_trgm` extensions
+- The `ripgrep` (`rg`) tool, if you use local code-audit connectors
 
 ## Local setup
 
 <Steps>
-1. **Create the local database and role**
+1. Create the local database and role.
 
    ```bash
    psql -U postgres -c "CREATE USER orbitscale WITH PASSWORD 'orbitscale';"
    psql -U postgres -c "CREATE DATABASE orbitscale OWNER orbitscale;"
    ```
 
-2. **Prepare `.env`**
+2. Create `.env` from the template.
 
    ```bash
    cp .env.example .env
    ```
 
-   Ensure `ORBITSCALE_DATABASE_URL` points to your local Postgres instance (default in `.env.example` is `postgres://orbitscale:orbitscale@127.0.0.1:5432/orbitscale?sslmode=disable`).
+   Make sure that `ORBITSCALE_DATABASE_URL` points to your local PostgreSQL instance. The default in `.env.example` is `postgres://orbitscale:orbitscale@127.0.0.1:5432/orbitscale?sslmode=disable`.
 
-3. **Build the UI, compile the binary, and apply migrations**
+3. Build the UI, compile the binary, and apply migrations.
 
    ```bash
    make init
    make build
    ```
 
-   `make build` first runs `make ui` to compile `web/` into `internal/webui/dist`, then embeds those static assets inside `./bin/orbitscale`.
+   `make build` invokes `make ui` to compile `web/` into `internal/webui/dist`, then embeds those static assets inside `./bin/orbitscale`.
 
-4. **Start the server**
+4. Start the server.
 
    ```bash
    ./bin/orbitscale server
@@ -49,30 +51,30 @@ If you are contributing to Orbitscale or running without Docker for the core bin
 </Steps>
 
 <Aside type="tip">
-Any time you edit React files under `web/`, re-run `make ui` (or `make build`) so the updated bundle is embedded into `internal/webui/dist`.
+If you edit React files under `web/`, invoke `make ui` or `make build` again so `./bin/orbitscale` embeds the updated bundle.
 </Aside>
 
 ## Makefile targets
 
-| Target | What it does |
+| Target | Action |
 | --- | --- |
-| `make ui` | Installs and builds the React web console into `internal/webui/dist` |
-| `make build` | Runs `make ui` and builds `./bin/orbitscale` |
-| `make run` | Builds and runs `./bin/orbitscale server` |
+| `make ui` | Installs dependencies and builds the React console into `internal/webui/dist` |
+| `make build` | Invokes `make ui` and builds `./bin/orbitscale` |
+| `make run` | Builds and starts `./bin/orbitscale server` |
 | `make init` | Creates the database if missing and applies all SQL migrations |
 | `make migrate` | Applies pending SQL migrations to an existing database |
-| `make test` | Runs Go unit tests (`go test ./...`) |
-| `make test-integration` | Runs full Postgres integration tests against `TEST_DB` (default `orbitscale_test`) |
-| `make vet` | Runs `go vet ./...` |
+| `make test` | Invokes `go test ./...` for Go unit tests |
+| `make test-integration` | Invokes PostgreSQL integration tests against `TEST_DB` (default `orbitscale_test`) |
+| `make vet` | Analyzes Go packages with `go vet ./...` |
 | `make fmt` | Formats Go source files with `gofmt` |
-| `make smoke` | Runs end-to-end smoke checks against a local server |
-| `make selfhost` | Runs `./scripts/selfhost.sh` to generate `.env` |
-| `make selfhost-up` | Generates `.env` and brings up Docker Compose |
-| `make selfhost-smoke` | Runs smoke tests against the Docker Compose stack |
+| `make smoke` | Invokes `./scripts/smoke.sh` against a local server |
+| `make selfhost` | Invokes `./scripts/selfhost.sh` to generate `.env` |
+| `make selfhost-up` | Generates `.env` and starts Docker Compose |
+| `make selfhost-smoke` | Invokes `./scripts/selfhost-smoke.sh` against the Docker Compose stack |
 | `make docker-build` | Builds the local Orbitscale Docker image |
 
-<Aside type="caution" title="Integration tests truncate the target database">
-Always point `TEST_DB` at a dedicated scratch database (never your production or development database)—the `Makefile` overrides `ORBITSCALE_TEST_DATABASE_URL` with `TEST_DB`:
+<Aside type="caution" title="Scratch database required for integration tests">
+Point `TEST_DB` only at a dedicated scratch database, never at a production or development database. Integration tests truncate the target database, and the `Makefile` overrides `ORBITSCALE_TEST_DATABASE_URL` with `TEST_DB`:
 
 ```bash
 make test-integration \

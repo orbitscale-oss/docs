@@ -5,31 +5,33 @@ description: Architecture, core capabilities, and security boundaries of Orbitsc
 
 import { Aside } from '@astrojs/starlight/components';
 
-Orbitscale is a self-hosted exposure control plane and framework orchestrator for blue teams. It lets you launch authorized offensive web-pentesting and AI code-review frameworks from one place, normalize their findings into a single feed, verify results against stored evidence, and inspect the underlying network inventory those agents can reach.
+Orbitscale is a self-hosted exposure control plane and framework orchestrator for blue teams. You can start authorized web-pentesting and AI code-review frameworks from one interface, normalize their findings into one feed, examine results against stored evidence, and inspect the network hosts and services accessible to those agents.
 
 ![Orbitscale system overview](../../../assets/screenshots/overview.png)
 
 ## Core design principles
 
-- **External frameworks stay separate.** The core Orbitscale Docker image (`ghcr.io/orbitscale-oss/orbitscale`) contains only the Go API server, embedded React console, scanner/agent binary, and MCP server. No offensive binaries or Docker socket mounts are included in the core stack.
-- **Authorization is enforced before execution.** Active scans and offensive framework tasks require an approved scope and a clear global kill switch.
-- **Server-side secrets only.** Upstream framework URLs, API tokens, database passwords, and LLM keys never leave the server and are never exposed to the browser UI.
-- **Evidence before action.** Findings from multiple frameworks are normalized, linked to their originating traces, and can be audited by [Orbitscale Verify](/platform/verification/) or [Chain Agents](/platform/orchestrator/) before remediation.
+Orbitscale separates control-plane operations from external offensive runtimes through four rules:
+
+- External frameworks stay separate. The core Orbitscale Docker image (`ghcr.io/orbitscale-oss/orbitscale`) contains only the Go API server, the embedded React console, the scanner and agent binary, and the MCP server. The core stack includes no offensive binaries and no Docker socket mounts.
+- Authorization happens before a scan starts. Active scans and offensive framework tasks require an approved scope and a clear global kill switch.
+- Secrets stay on the server. Upstream framework URLs, API tokens, database passwords, and LLM keys do not leave the server and do not appear in the browser UI.
+- Evidence comes before remediation. Orbitscale normalizes findings from multiple frameworks and links each finding to its source trace. You can inspect results with [Orbitscale Verify](/platform/verification/) or [Chain Agents](/platform/orchestrator/) before you remediate them.
 
 ## Console workspaces
 
-The embedded web console is served at `/ui/` and organized around eight primary views:
+Orbitscale serves the embedded web console at `/ui/` with eight primary views:
 
 | Workspace | Route | Purpose |
 | --- | --- | --- |
-| **Overview** | `/ui/ops` | System health, active scans, scope coverage, and exposure summary |
-| **Findings** | `/ui/findings` | Canonical findings normalized across all frameworks and scans |
-| **Alerts** | `/ui/alerts` | Asset-matched CVE and CISA KEV alerts for your inventory |
-| **Intel Feed** | `/ui/intel` | Live advisories, vendor PSIRTs, and exploit intelligence from 65 built-in sources |
-| **Search** | `/ui/search` | Structured inventory search across hosts, services, TLS, CVEs, and reachability graphs |
-| **Orchestrator** | `/ui/ops/orchestrator` | Multi-framework scan launches, chain evaluation, and validation runs |
-| **Frameworks** | `/ui/ops/frameworks` | Individual status, task logs, controls, and reports for every connected framework |
-| **Feed** | `/ui/ops/feed` | Host, port, and service change events over time |
+| Overview | `/ui/ops` | System health, active scans, scope coverage, and exposure summary |
+| Findings | `/ui/findings` | Canonical findings normalized across all frameworks and scans |
+| Alerts | `/ui/alerts` | Asset-matched CVE and CISA KEV alerts for the inventory |
+| Intel Feed | `/ui/intel` | Live advisories, vendor PSIRTs, and exploit intelligence from 65 built-in sources |
+| Search | `/ui/search` | Structured inventory search across hosts, services, TLS, CVEs, and reachability graphs |
+| Orchestrator | `/ui/ops/orchestrator` | Multi-framework scan launches, chain analysis, and validation jobs |
+| Frameworks | `/ui/ops/frameworks` | Individual status, task logs, controls, and reports for each connected framework |
+| Feed | `/ui/ops/feed` | Host, port, and service change events over time |
 
 ![Orbitscale orchestrator workspace](../../../assets/screenshots/orchestrator.png)
 
@@ -57,11 +59,14 @@ The embedded web console is served at `/ui/` and organized around eight primary 
                                             └──────────────────────────────────┘
 ```
 
-<Aside type="caution" title="Authorized testing only">
-Only scan, probe, or run offensive frameworks against systems you own or have explicit written authorization to test. Keep `ORBITSCALE_ALLOW_PUBLIC_SCANNING=false` unless you intentionally manage public targets, and use global exclusions and the kill switch for safety boundaries.
+<Aside type="caution" title="Authorized use only">
+Do not scan, probe, or start offensive frameworks against systems without ownership or written authorization. Unless you manage public targets, keep `ORBITSCALE_ALLOW_PUBLIC_SCANNING=false`. Use global exclusions and the kill switch to enforce safety boundaries.
 </Aside>
 
 ## Next steps
 
-- Follow the [Quickstart](/getting-started/quickstart/) to launch Orbitscale with Docker Compose.
-- Walk through [Your First Scan](/getting-started/first-scan/) to verify a scope and run your first orchestrated assessment.
+Continue with one of these guides:
+
+- Start the local stack with the [Quickstart](/getting-started/quickstart/).
+- Add a scope and start an orchestrated scan in [Your First Scan](/getting-started/first-scan/).
+- Connect external pentesting and code-scanning tools in the [Frameworks Overview](/frameworks/).

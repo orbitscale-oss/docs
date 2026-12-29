@@ -7,7 +7,7 @@ export default defineConfig({
     starlight({
       title: 'Orbitscale',
       description:
-        'Documentation for Orbitscale — a self-hosted security framework for blue teams to run offensive agents before attackers do.',
+        'Documentation for Orbitscale, a self-hosted security control plane for authorized offensive agents and exposure inventory.',
       logo: {
         light: './src/assets/logo-light.svg',
         dark: './src/assets/logo-dark.svg',

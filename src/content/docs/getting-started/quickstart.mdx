@@ -1,39 +1,39 @@
 ---
 title: Quickstart
-description: Launch Orbitscale and PostgreSQL locally with Docker Compose and sign in to the console.
+description: Start Orbitscale and PostgreSQL locally with Docker Compose and connect to the console.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-The fastest way to run Orbitscale is with Docker Engine and Compose v2 (`2.24+`). The core stack starts PostgreSQL 16 and the Orbitscale server with its embedded web console—no Docker socket mount or external LLM key is required to get started.
+Docker Engine with Compose v2 (`2.24+`) is the fastest way to start Orbitscale. The core stack starts PostgreSQL 16 and the Orbitscale server with its embedded web console. You do not need a Docker socket mount or an external LLM key for the core stack.
 
 ## Start the core stack
 
 <Steps>
-1. **Clone the repository**
+1. Clone the repository.
 
    ```bash
    git clone https://github.com/orbitscale-oss/orbitscale.git
    cd orbitscale
    ```
 
-2. **Generate `.env` and start Postgres + Orbitscale**
+2. Generate `.env` and start PostgreSQL and Orbitscale.
 
    ```bash
    ./scripts/selfhost.sh --up
    ```
 
-   `scripts/selfhost.sh` copies `.env.example` to `.env`, generates strong random values for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY` (mode `600`), pulls the prebuilt `ghcr.io/orbitscale-oss/orbitscale:latest` image (`linux/amd64` and `linux/arm64`), runs database migrations automatically, and prints your one-time bootstrap operator key. Pass `--up --build` to build locally from source instead.
+   `scripts/selfhost.sh` copies `.env.example` to `.env` with file mode `600` and generates random values for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY`. It pulls `ghcr.io/orbitscale-oss/orbitscale:latest` (`linux/amd64` and `linux/arm64`), applies database migrations, and prints the one-time bootstrap key for operators. If you want to build the image from source, pass `--up --build`.
 
-3. **Open the console and sign in**
+3. Open the console and authenticate.
 
-   Visit `http://127.0.0.1:8080/ui/login`. The top-right status indicator confirms server and database health (`ok` and `DB ok`) once migrations finish. Paste the `ORBITSCALE_BOOTSTRAP_KEY` printed in step 2 and click **Connect with API key**.
+   Open `http://127.0.0.1:8080/ui/login`. After migrations finish, the top-right status indicator shows server and database health (`ok` and `DB ok`). Paste the `ORBITSCALE_BOOTSTRAP_KEY` printed in step 2 and click "Connect with API key".
 
    ![Orbitscale sign-in screen](../../../assets/screenshots/login.png)
 </Steps>
 
 <Aside type="note" title="Bootstrap key behavior">
-`ORBITSCALE_BOOTSTRAP_KEY` is only inserted when the `api_keys` table is empty on first boot. If you lose it or want least-privilege keys for teammates and automation, create a new key via the CLI (or `POST /v1/keys`):
+Orbitscale stores `ORBITSCALE_BOOTSTRAP_KEY` only when the `api_keys` table is empty on first boot. If you lose that key or want least-privilege keys for teammates and automation, create a new key with the CLI or `POST /v1/keys`:
 
 ```bash
 docker compose exec orbitscale orbitscale keys create \
@@ -42,15 +42,19 @@ docker compose exec orbitscale orbitscale keys create \
 ```
 </Aside>
 
-## What's running by default
+## Default services
 
-- **Orbitscale server + UI:** Bound to loopback only (`127.0.0.1:8080`), running with a read-only root filesystem and `no-new-privileges:true`.
-- **PostgreSQL 16:** Exposed only on the private Compose network (`expose: ["5432"]`), backed by the `orbitscale-pgdata` named volume.
-- **Intel Feed sync:** Enabled by default (`ORBITSCALE_INTEL_SYNC=true`), populating advisories and exploit intelligence from 65 built-in feeds.
-- **Public IP scanning:** Disabled by default (`ORBITSCALE_ALLOW_PUBLIC_SCANNING=false`) until you explicitly opt in.
+The default Compose stack starts with these boundaries:
+
+- Orbitscale server and UI listen on loopback only (`127.0.0.1:8080`) with a read-only root filesystem and `no-new-privileges:true`.
+- PostgreSQL 16 stays on the private Compose network (`expose: ["5432"]`) and stores data in the `orbitscale-pgdata` named volume.
+- Orbitscale enables Intel Feed sync by default (`ORBITSCALE_INTEL_SYNC=true`) and collects advisories and exploit intelligence from 65 built-in feeds.
+- Orbitscale disables public IP scanning by default (`ORBITSCALE_ALLOW_PUBLIC_SCANNING=false`) until you enable it in `.env`.
 
 ## Next steps
 
-- Complete [Your First Scan](/getting-started/first-scan/) to add a domain scope and launch your first orchestrated scan from the UI.
-- Review [TLS, Hardening & Backups](/self-hosting/tls-and-hardening/) before exposing the console behind a reverse proxy.
-- Connect optional frameworks in the [Frameworks Overview](/frameworks/).
+Continue with one of these guides:
+
+- Complete [Your First Scan](/getting-started/first-scan/) to add a domain scope and start an orchestrated scan from the UI.
+- Read [TLS, Hardening & Backups](/self-hosting/tls-and-hardening/) before you expose the console behind a reverse proxy.
+- Connect external frameworks in the [Frameworks Overview](/frameworks/).

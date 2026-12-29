@@ -5,35 +5,37 @@ description: Deploy Orbitscale, optional Compose profiles, and prebuilt GHCR ima
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-The root `docker-compose.yml` defines the core Orbitscale stack (`postgres` + `orbitscale`) alongside three opt-in profiles for scanning agents, the Strix bridge, and the framework egress sanitizer proxy.
+The root `docker-compose.yml` defines the core Orbitscale stack (`postgres` and `orbitscale`). It also defines three opt-in profiles for scanning agents, the Strix bridge, and the framework egress sanitizer proxy.
 
 ## Prebuilt container images
 
-Public multi-arch and framework bridge images are published to GitHub Container Registry (`ghcr.io/orbitscale-oss`):
+Orbitscale publishes public multi-arch and framework bridge images to GitHub Container Registry (`ghcr.io/orbitscale-oss`):
 
 | Image | Architectures | Purpose |
 | --- | --- | --- |
 | `ghcr.io/orbitscale-oss/orbitscale:latest` | `linux/amd64`, `linux/arm64` | Core server, embedded UI, CLI, scanning agent, and `framework-proxy` |
-| `ghcr.io/orbitscale-oss/orbitscale-strix-bridge:latest` | `linux/amd64`, `linux/arm64` | Private HTTP bridge + pinned Strix CLI (`strix-agent`) |
+| `ghcr.io/orbitscale-oss/orbitscale-strix-bridge:latest` | `linux/amd64`, `linux/arm64` | Private HTTP bridge and pinned Strix CLI (`strix-agent`) |
 | `ghcr.io/orbitscale-oss/orbitscale-metis:latest` | `linux/amd64` | Arm Metis code-review CLI image (`metis-v2.2.0`) |
-| `ghcr.io/orbitscale-oss/orbitscale-deepsec:latest` | `linux/amd64` | Vercel DeepSec code-scanning CLI image (`2.3.16` + `patch-cli.py`) |
+| `ghcr.io/orbitscale-oss/orbitscale-deepsec:latest` | `linux/amd64` | Vercel DeepSec code-scanning CLI image (`2.3.16` and `patch-cli.py`) |
 
 ## Core stack deployment
+
+Generate `.env` and start the core services:
 
 ```bash
 ./scripts/selfhost.sh
 docker compose up -d
 ```
 
-The core stack binds only `127.0.0.1:${ORBITSCALE_PORT:-8080}` on the host. Postgres has no published host port and is reachable only by services on the Compose network.
+The core stack binds only `127.0.0.1:${ORBITSCALE_PORT:-8080}` on the host. PostgreSQL publishes no host port and accepts connections only from services on the Compose network.
 
 ## Optional Compose profiles
 
-Enable profiles only when you need them:
+Enable optional profiles only when your deployment needs them:
 
 <Tabs>
   <TabItem label="Scanning Agent">
-    First mint a dedicated `agent,scan`-scoped key:
+    First create a dedicated key with the `agent,scan` scopes:
 
     ```bash
     docker compose exec orbitscale orbitscale keys create \
@@ -47,26 +49,26 @@ Enable profiles only when you need them:
     docker compose --profile agent up -d agent
     ```
 
-    Configure `ORBITSCALE_AGENT_EGRESS` if you want the agent to scan through a SOCKS5 or HTTP CONNECT tunnel; see [Detection Hygiene & Egress](/platform/evasion-and-egress/).
+    If you want the agent to scan through a SOCKS5 or HTTP CONNECT tunnel, set `ORBITSCALE_AGENT_EGRESS`. Read [Detection Hygiene & Egress](/platform/evasion-and-egress/) for examples.
   </TabItem>
   <TabItem label="Framework Egress Proxy">
-    Starts `orbitscale framework-proxy` on `127.0.0.1:8890` to strip framework-identifying headers/markers and record target traffic into per-day PCAP files shared with the core server volume:
+    This profile starts `orbitscale framework-proxy` on `127.0.0.1:8890`. The proxy removes framework-identifying headers and markers, and writes decrypted target traffic to daily PCAP files on the shared volume:
 
     ```bash
     docker compose --profile framework-proxy up -d framework-proxy
     ```
 
-    See [Detection Hygiene & Egress](/platform/evasion-and-egress/) for certificate trust and framework routing variables.
+    Read [Detection Hygiene & Egress](/platform/evasion-and-egress/) for certificate trust and framework routing variables.
   </TabItem>
   <TabItem label="Strix Bridge">
-    Set `ORBITSCALE_STRIX_URL=http://strix:8790`, `ORBITSCALE_STRIX_PASSWORD`, `LLM_API_BASE`, `LLM_API_KEY`, and `STRIX_LLM` in `.env`, then start:
+    Set `ORBITSCALE_STRIX_URL=http://strix:8790`, `ORBITSCALE_STRIX_PASSWORD`, `LLM_API_BASE`, `LLM_API_KEY`, and `STRIX_LLM` in `.env`. Then start the bridge:
 
     ```bash
     docker compose --profile strix up -d strix
     ```
 
-    <Aside type="caution" title="Docker socket warning">
-    The Strix bridge mounts `/var/run/docker.sock` so Strix can spawn sandbox containers. Access to `docker.sock` is root-equivalent on the host—isolate it on a dedicated host or network and never expose port `8790` publicly.
+    <Aside type="caution" title="Docker socket risk">
+    Isolate the Strix bridge on a dedicated host or private network, and do not expose port `8790` publicly. The bridge mounts `/var/run/docker.sock` to start sandbox containers, and access to `docker.sock` gives root-equivalent privileges on the host.
     </Aside>
   </TabItem>
 </Tabs>
@@ -77,15 +79,17 @@ Enable profiles only when you need them:
 | --- | --- | --- |
 | `orbitscale-pgdata` | `postgres` | PostgreSQL 16 database files |
 | `orbitscale-data` | `orbitscale` | Persistent server state under `/var/lib/orbitscale` |
-| `strix-data` | `strix` | Strix task state and staged repos under `/data` |
+| `strix-data` | `strix` | Strix task state and staged repositories under `/data` |
 | `framework-proxy-data` | `framework-proxy`, `strix` | Generated ephemeral CA certificate (`ca-cert.pem`) |
 | `framework-traffic-data` | `framework-proxy`, `orbitscale` | Recorded daily libpcap files (`traffic-<framework>-<YYYY-MM-DD>.pcap`) |
 
 <Aside type="danger">
-`docker compose down -v` permanently deletes all named volumes, including your PostgreSQL database. Use `docker compose down` (without `-v`) for routine stops and restarts.
+Do not use `docker compose down -v` for routine stops or restarts. That command erases all named volumes and the PostgreSQL database. Use `docker compose down` without `-v` instead.
 </Aside>
 
-## Upgrading
+## Upgrades and Kubernetes
+
+Update the repository, refresh `.env`, pull the latest images, and restart the stack:
 
 ```bash
 git pull
@@ -94,10 +98,4 @@ docker compose pull
 docker compose up -d
 ```
 
-Database schema migrations run automatically when the Orbitscale server starts.
-
-## Kubernetes
-
-<Aside type="note" title="Coming soon">
-Official Kubernetes manifests and a Helm chart for Orbitscale are planned and coming soon. Today, Docker Compose is the supported self-hosted deployment method.
-</Aside>
+The Orbitscale server applies pending database schema migrations on startup. Docker Compose is the supported self-hosted deployment method. Official Kubernetes manifests and a Helm chart are coming soon.

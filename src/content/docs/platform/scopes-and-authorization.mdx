@@ -1,36 +1,35 @@
 ---
 title: Scopes & Authorization
-description: Tenant workspaces, domain proof-of-control verification, global exclusions, and the kill switch.
+description: Tenant workspaces, domain proof of control, global exclusions, and the kill switch.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Orbitscale enforces strict authorization boundaries before executing active scans or launching offensive and code-review frameworks. Every operation is bound to an organization, a verified scope, global exclusions, and a global kill switch.
+Orbitscale enforces authorization boundaries before an active scan, offensive framework, or code-review framework starts. Each operation binds to an organization, an approved scope, global exclusions, and a global kill switch.
 
 ## Organizations (workspaces)
 
-All scopes, framework jobs, findings, and traces belong to an organization (`org_id`). Create or list workspaces via `/v1/orgs`, and pass `X-Orbitscale-Org: <org-id>` on tenant-scoped API requests.
+All scopes, framework jobs, findings, and traces belong to an organization (`org_id`). Create or list workspaces through `/v1/orgs`, and send `X-Orbitscale-Org: <org-id>` on tenant-scoped API requests. Administrators can also suspend an organization immediately through `POST /v1/admin/orgs/{id}/suspend`.
 
-Admins can also suspend an organization immediately via `POST /v1/admin/orgs/{id}/suspend`.
-
-## Scope kinds & proof of control
+## Scope kinds and proof of control
 
 Orbitscale supports four scope kinds: `domain`, `cidr`, `asn`, and `cloud_account`.
 
-- **Domain scopes (`kind: "domain"`):** Domains must be bare hostnames (for example `example.com` or `app.example.com`)—URLs, IP literals, ports, paths, and wildcards are rejected. In the current self-hosted flow, `POST /v1/scopes` auto-approves domain scopes on creation (`verification_method: "self_asserted"`, no automatic expiry) while still issuing a 128-bit hex `challenge` so you can record live DNS or HTTP verification at any time.
-- **Non-domain scopes (`cidr`, `asn`, `cloud_account`):** Require explicit manual approval by an unbound operator `admin` key:
+Domain scopes (`kind: "domain"`) must use bare hostnames (for example `example.com` or `app.example.com`). Orbitscale rejects URLs, IP literals, ports, paths, and wildcards. In the self-hosted flow, `POST /v1/scopes` auto-approves domain scopes on creation with `verification_method: "self_asserted"` and no automatic expiry. It still generates a 128-bit hex `challenge` so you can record live DNS or HTTP proof later.
 
-  ```bash
-  curl -fsS -X POST "http://127.0.0.1:8080/v1/scopes/${SCOPE_ID}/verify" \
-    -H "Authorization: Bearer $ORBITSCALE_ADMIN_KEY" \
-    -H "X-Orbitscale-Org: $ORG_ID" \
-    -H "Content-Type: application/json" \
-    -d '{"method":"manual","note":"Approved per SOW-2026-104"}'
-  ```
+Non-domain scopes (`cidr`, `asn`, `cloud_account`) require manual approval from an unbound operator key with the `admin` scope:
 
-### Live domain proof verification
+```bash
+curl -fsS -X POST "http://127.0.0.1:8080/v1/scopes/${SCOPE_ID}/verify" \
+  -H "Authorization: Bearer $ORBITSCALE_ADMIN_KEY" \
+  -H "X-Orbitscale-Org: $ORG_ID" \
+  -H "Content-Type: application/json" \
+  -d '{"method":"manual","note":"Approved per SOW-2026-104"}'
+```
 
-To replace `self_asserted` with cryptographic proof of control on a domain scope, publish the scope's `challenge` via DNS or HTTP and call `POST /v1/scopes/{id}/verify`:
+### Live domain proof
+
+To replace `self_asserted` with cryptographic proof of control on a domain scope, publish the scope `challenge` through DNS or HTTP and call `POST /v1/scopes/{id}/verify`:
 
 <Tabs>
   <TabItem label="DNS TXT">
@@ -40,7 +39,7 @@ To replace `self_asserted` with cryptographic proof of control on a domain scope
     _orbitscale-challenge.example.com.  IN  TXT  "orbitscale-verification=<challenge>"
     ```
 
-    Verify via `POST /v1/scopes/{id}/verify` with `{"method": "dns"}` (or `"auto"`).
+    Call `POST /v1/scopes/{id}/verify` with `{"method": "dns"}` or `{"method": "auto"}`.
   </TabItem>
   <TabItem label="HTTP .well-known">
     Serve the challenge over HTTPS at `/.well-known/orbitscale-verification.txt`:
@@ -49,23 +48,23 @@ To replace `self_asserted` with cryptographic proof of control on a domain scope
     https://example.com/.well-known/orbitscale-verification.txt
     ```
 
-    Body:
+    Return this response body:
 
     ```text
     orbitscale-verification=<challenge>
     ```
 
-    The verifier caps response size at 8 KiB and never follows redirects off the verified domain. Verify with `{"method": "http"}` (or `"auto"`).
+    The verifier caps the response size at 8 KiB and ignores redirects off the target domain. Call `POST /v1/scopes/{id}/verify` with `{"method": "http"}` or `{"method": "auto"}`.
   </TabItem>
 </Tabs>
 
-### Proof TTL & re-verification
+### Proof TTL and renewal
 
-Verified scopes remain valid for `ORBITSCALE_PROOF_TTL` (default `2160h` / 90 days). A background loop checks scopes every `ORBITSCALE_PROOF_REVERIFY_INTERVAL` (`24h`) and re-verifies any proof expiring within `ORBITSCALE_PROOF_REVERIFY_WINDOW` (`168h` / 7 days). Failed proofs are visible to admins at `GET /v1/admin/failed-proofs`.
+Approved cryptographic proofs stay valid for `ORBITSCALE_PROOF_TTL` (default `2160h`, or 90 days). A background loop inspects scopes every `ORBITSCALE_PROOF_REVERIFY_INTERVAL` (`24h`) and renews proofs that expire within `ORBITSCALE_PROOF_REVERIFY_WINDOW` (`168h`, or 7 days). Administrators can inspect failed proofs at `GET /v1/admin/failed-proofs`.
 
 ## Global exclusions
 
-Global exclusions block targets across all scans regardless of scope. Manage exclusions via the CLI or API:
+Global exclusions block targets across all scans regardless of scope. Manage exclusions with the CLI or with `GET /v1/exclusions`, `POST /v1/exclusions`, and `DELETE /v1/exclusions/{id}` (admin scope):
 
 ```bash
 orbitscale exclusions add --cidr 192.0.2.0/24 --reason "third-party payment gateway"
@@ -73,11 +72,9 @@ orbitscale exclusions list
 orbitscale exclusions rm <id>
 ```
 
-API endpoints: `GET/POST /v1/exclusions` and `DELETE /v1/exclusions/{id}` (admin scope).
-
 ## Emergency kill switch
 
-An administrator can halt new active framework execution across the entire instance (or for one organization by passing `"org_id"` or `X-Orbitscale-Org`) at any time:
+An administrator can stop new active framework tasks across the entire instance at once. Pass `"org_id"` in the JSON body or send `X-Orbitscale-Org` to stop tasks for one organization only:
 
 ```bash
 # Engage global kill switch
@@ -86,13 +83,13 @@ curl -fsS -X POST http://127.0.0.1:8080/v1/admin/kill-switch \
   -H "Content-Type: application/json" \
   -d '{"enabled":true,"reason":"incident response freeze"}'
 
-# Check kill switch state
+# Read kill switch state
 curl -fsS http://127.0.0.1:8080/v1/admin/kill-switch \
   -H "Authorization: Bearer $ORBITSCALE_API_KEY"
 ```
 
-You can also stop a single scope without affecting other tenants via `POST /v1/admin/scopes/{id}/stop`.
+You can also stop one scope without affecting other tenants through `POST /v1/admin/scopes/{id}/stop`.
 
-<Aside type="caution">
-Every offensive connector (`artex`, `pentagi`, `strix`, `shannon`, `cairn`) checks both verified scope status and the kill switch before creating or resuming tasks.
+<Aside type="note">
+Every offensive connector (`artex`, `pentagi`, `strix`, `shannon`, `cairn`) inspects both the approved scope status and the kill switch before it creates or resumes a task.
 </Aside>
