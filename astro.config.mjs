@@ -14,6 +14,7 @@ export default defineConfig({
         alt: 'Orbitscale',
       },
       favicon: '/favicon.svg',
+      customCss: ['./src/styles/custom.css'],
       social: [
         {
           icon: 'github',
