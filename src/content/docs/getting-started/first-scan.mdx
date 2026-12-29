@@ -1,50 +1,48 @@
 ---
 title: Your First Scan
-description: Set up your workspace and domain scope, launch frameworks from the Orchestrator, and review findings in the UI.
+description: Create a workspace and domain scope, start frameworks from the Orchestrator, and inspect findings in the UI.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-Everything you need to onboard a target, run multi-framework scans, and triage verified findings is built directly into the Orbitscale web console.
+The Orbitscale web console includes the controls to add a target, start multi-framework scans, and triage findings.
 
-## End-to-end UI walkthrough
+## Console walkthrough
 
 <Steps>
-1. **Create your workspace and add a target domain**
+1. Create a workspace and add a target domain.
 
-   After signing in at `/ui/login`, click **Add domain** (from System overview or the sidebar) to open **Setup progress** at `/ui/onboarding`:
-
-   - **Step 1 — Workspace:** Name your organization (for example `Security Engineering`).
-   - **Step 2 — Domain:** Enter an apex domain you own or are authorized to test (for example `acme.example`) and click **Add domain**.
+   After you authenticate at `/ui/login`, Orbitscale opens `/ui/ops`. Click "Add domain" from the overview or the sidebar to open "Setup progress" at `/ui/onboarding`. In Step 1 (Workspace), enter a name for your organization (for example `Security Engineering`). In Step 2 (Domain), enter an apex domain that you own or have authorization for (for example `acme.example`), then click "Add domain".
 
    ![Orbitscale workspace and domain onboarding](../../../assets/screenshots/onboarding.png)
 
-   Domain scopes appear immediately in the **Domains** list with `verified` status in the self-hosted flow. Need optional cryptographic DNS/HTTP proof verification or non-domain scopes (`cidr`, `asn`, `cloud_account`)? See [Scopes & Authorization](/platform/scopes-and-authorization/).
+   In the self-hosted flow, domain scopes appear immediately in the Domains list with `verified` status. For optional DNS or HTTP cryptographic proof, or for non-domain scopes (`cidr`, `asn`, `cloud_account`), read [Scopes & Authorization](/platform/scopes-and-authorization/).
 
-2. **Launch frameworks from the Orchestrator**
+2. Start frameworks from the Orchestrator.
 
-   Open **Orchestrator → Orchestrate frameworks** (`/ui/ops/orchestrator/orchestrate`):
+   Open "Orchestrator" and go to "Orchestrate frameworks" (`/ui/ops/orchestrator/orchestrate`):
 
-   - Choose your authorized scope in the **Authorized scope** dropdown.
-   - Select any combination of ready web-pentesting frameworks (`ARTEX`, `Strix`, `PentAGI`, `Shannon`, `Cairn`) and code-review frameworks (`DeepSec`, `DeepAudit`, `Metis`).
-   - For code-review frameworks, click **Add repo to all code review frameworks** to stage a Git repository once across every enabled code scanner.
-   - Leave **Run validation after scanning is done** toggled on so Orbitscale automatically correlates and verifies results once child tasks finish, then click **Start N scans** (for example **Start 3 scans**).
+   - Select your approved scope in the "Authorized scope" menu.
+   - Select one or more ready web-pentesting frameworks (`ARTEX`, `Strix`, `PentAGI`, `Shannon`, `Cairn`) and code-review frameworks (`DeepSec`, `DeepAudit`, `Metis`).
+   - For code-review frameworks, click "Add repo to all code review frameworks" to stage a Git repository once across all enabled code scanners.
+   - Leave "Run validation after scanning is done" enabled so Orbitscale correlates and inspects results after child tasks finish.
+   - Click "Start N scans" (for example "Start 3 scans").
 
    ![Orchestrate frameworks screen](../../../assets/screenshots/orchestrate.png)
 
-3. **Review normalized & verified findings**
+3. Inspect normalized findings.
 
-   Open **Findings** (`/ui/findings`) to inspect every canonical finding across your connected frameworks in one stream. Use the quick filters (**All**, **Confirmed**, **Needs review**, **Critical**, **Open**), source selector, or search bar to narrow results, then expand any row to inspect **Evidence**, **Sources**, **Native framework data**, **Lifecycle**, and update canonical status or validation state.
+   Open "Findings" (`/ui/findings`) to read canonical findings from all connected frameworks in one table. Narrow results with the quick filters ("All", "Confirmed", "Needs review", "Critical", "Open"), the source selector, or the search bar. Expand a row to inspect Evidence, Sources, Native framework data, and Lifecycle, and to update canonical status or validation state.
 
    ![Normalized findings table](../../../assets/screenshots/findings.png)
 
-4. **Explore inventoried hosts & services**
+4. Search inventoried hosts and services.
 
-   Open **Search** (`/ui/search`) to query discovered hosts, open ports, HTTP/TLS/SSH metadata, JARM/HASSH fingerprints, matched CVEs, and reachability paths across your workspace.
+   Open "Search" (`/ui/search`) to query discovered hosts, open ports, HTTP, TLS, and SSH metadata, JARM and HASSH fingerprints, matched CVEs, and reachability paths.
 
    ![Inventory search workspace](../../../assets/screenshots/search.png)
 </Steps>
 
-<Aside type="tip" title="Prefer automation, CLI, or existing scan imports?">
-Every console action is backed by the [HTTP API](/reference/api/), [CLI](/reference/cli/), and [MCP Server](/reference/mcp/). If you already have Nmap XML or JSONL results, you can import them directly with `orbitscale ingest --type nmap scan.xml`.
+<Aside type="tip" title="Automation, CLI, and scan imports">
+Every console action uses the [HTTP API](/reference/api/), and you can also use the [CLI](/reference/cli/) or the [MCP Server](/reference/mcp/). If you have Nmap XML or JSONL results, import them directly with `orbitscale ingest --type nmap scan.xml`.
 </Aside>

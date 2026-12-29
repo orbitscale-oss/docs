@@ -1,57 +1,52 @@
 ---
 title: Orchestrator & Chains
-description: Launch multi-framework scans, onboard code repositories once across scanners, and correlate multi-step attack chains.
+description: Start multi-framework scans, stage code repositories once across scanners, and correlate multi-step attack chains.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-The **Orchestrator** (`/ui/ops/orchestrator`) coordinates your connected frameworks into unified campaigns instead of managing each tool separately.
+The Orchestrator (`/ui/ops/orchestrator`) coordinates connected frameworks into unified campaigns so you do not manage each tool separately.
 
 ![Orbitscale orchestrator view](../../../assets/screenshots/orchestrator.png)
 
 ## Multi-framework orchestration
 
-From `/ui/ops/orchestrator/orchestrate`, you select one approved scope and launch any combination of enabled frameworks in parallel—the console creates the individual framework tasks and registers them together under `POST /v1/orchestrator/orchestrations` (`{scope_id, validate_after_scan, tasks: [{framework, task_id}]}`):
+Open `/ui/ops/orchestrator/orchestrate` to select one approved scope and start multiple enabled frameworks in parallel. The console creates each framework task and registers the group under `POST /v1/orchestrator/orchestrations` (`{scope_id, validate_after_scan, tasks: [{framework, task_id}]}`).
 
-- **Web & API pentesting:** ARTEX, PentAGI, Strix, Shannon, Cairn
-- **AI code scanning:** DeepSec, Metis, DeepAudit
+Web and API pentesting supports ARTEX, PentAGI, Strix, Shannon, and Cairn. AI code scanning supports DeepSec, Metis, and DeepAudit.
 
-Orbitscale tracks every child task under one orchestration record, streams live progress, and keeps historical orchestrations accessible so starting a new campaign never hides previous runs.
-
-### Unified repository onboarding
-
-For code-review campaigns, the Orchestrator lets you register a Git repository once and stage it across all configured code-scanning frameworks (DeepSec, DeepAudit, and Metis) simultaneously—showing human-readable repository names rather than internal UUIDs.
+Orbitscale tracks every child task under one orchestration record and streams live progress. Historical orchestrations remain visible in the menu after you start a new campaign. For code-review campaigns, the Orchestrator lets you register a Git repository once and stage it across all configured code-scanning frameworks (DeepSec, DeepAudit, and Metis). The repository selector shows readable repository names instead of internal UUIDs.
 
 ### Automatic post-scan analysis
 
-Enable `validate_after_scan` when creating an orchestration to automatically trigger an orchestrator analysis run once all child framework tasks complete:
+Enable `validate_after_scan` when you create an orchestration so Orbitscale starts an orchestrator analysis pass automatically after all child framework tasks finish:
 
-1. **Ingest & normalize** findings, assets, observations, and stored agent traces from every completed framework task.
-2. **Deduplicate** overlapping findings across tools into canonical `orchestrator_findings` with full source provenance (`orchestrator_finding_sources` and aliases).
-3. **Materialize the reachability graph** (`orchestrator_graph_nodes` and `orchestrator_graph_edges`) linking internet entry points, hosts, services, origins, auth boundaries, and findings.
-4. **Evaluate attack chains** using parallel Chain Agents to discover multi-step exploitation paths across findings from different frameworks.
+1. Ingest and normalize findings, assets, observations, and stored agent traces from every completed framework task.
+2. Deduplicate overlapping findings across tools into canonical `orchestrator_findings` with full source provenance (`orchestrator_finding_sources` and aliases).
+3. Build the reachability graph (`orchestrator_graph_nodes` and `orchestrator_graph_edges`) that links internet entry points, hosts, services, origins, authentication boundaries, and findings.
+4. Evaluate attack chains with parallel Chain Agents to find multi-step exploitation paths across findings from different frameworks.
 
 ## Chain analysis agents
 
-When configured, Chain Agents inspect the normalized findings and reachability graph to propose, verify, or reject multi-step attack chains (for example, combining an unauthenticated info-leak discovered by Cairn with a code-level auth bypass found by DeepSec).
+When configured, Chain Agents inspect normalized findings and the reachability graph to propose, validate, or reject multi-step attack chains. For example, a chain agent can combine an unauthenticated information leak from Cairn with an authentication bypass from DeepSec.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `ORBITSCALE_CHAIN_BINARY` | `pi` | Agent CLI binary |
-| `ORBITSCALE_CHAIN_WORKSPACE_ROOT` | `/var/lib/orbitscale/orchestrator/chains` | Per-run workspace root |
+| `ORBITSCALE_CHAIN_WORKSPACE_ROOT` | `/var/lib/orbitscale/orchestrator/chains` | Workspace root for each analysis pass |
 | `ORBITSCALE_CHAIN_AI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
 | `ORBITSCALE_CHAIN_MODEL` | `openai/gpt-4o-mini` | Model used by chain workers |
 | `ORBITSCALE_CHAIN_AI_API_KEY` | empty | Server-side LLM key |
 | `ORBITSCALE_CHAIN_THINKING_LEVEL` | `high` | Reasoning effort level |
 | `ORBITSCALE_CHAIN_WORKERS` | `3` | Concurrent worker count |
-| `ORBITSCALE_CHAIN_TIMEOUT` | `5m` | Per-worker execution timeout |
+| `ORBITSCALE_CHAIN_TIMEOUT` | `5m` | Timeout for each worker |
 
-Inspect discovered chains in the console at `/ui/ops/orchestrator/chains` or via `GET /v1/orchestrator/chains`.
+Inspect discovered chains in the console at `/ui/ops/orchestrator/chains` or through `GET /v1/orchestrator/chains`.
 
 ## Approval-gated validations
 
-Active validation plans created via `/v1/validations` (or `orbitscale validate`) start in a **pending-approval** state bound to the exact plan digest. Execution occurs only after an explicit human approval (`POST /v1/validations/{id}/approve`) and respects `ORBITSCALE_VALIDATION_SANDBOX` (`dry-run` by default, or `docker`), `ORBITSCALE_VALIDATION_MAX_TIME`, and `ORBITSCALE_VALIDATION_MAX_QUEUED`.
+Active validation plans created through `/v1/validations` or `orbitscale validate` start in a pending-approval state bound to the exact plan digest. A validation job starts only after explicit human approval (`POST /v1/validations/{id}/approve`). Each job obeys `ORBITSCALE_VALIDATION_SANDBOX` (`dry-run` by default, or `docker`), `ORBITSCALE_VALIDATION_MAX_TIME`, and `ORBITSCALE_VALIDATION_MAX_QUEUED`.
 
 <Aside type="note">
-For passive, zero-network verification of stored agent traces against local source code, see [Orbitscale Verify](/platform/verification/).
+For passive, zero-network inspection of stored agent traces against local source code, read [Orbitscale Verify](/platform/verification/).
 </Aside>

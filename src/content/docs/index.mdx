@@ -1,9 +1,9 @@
 ---
 title: Orbitscale Documentation
-description: Self-hosted security framework for blue teams to run offensive agents before attackers do.
+description: Self-hosted security control plane for authorized offensive agents, evidence-backed verdicts, and exposure inventory.
 template: splash
 hero:
-  tagline: Run authorized offensive web-pentest and code-review agents from one control plane, collect findings and intelligence in one feed, and verify every finding against evidence.
+  tagline: Operate authorized web-pentesting and code-review agents from one control plane. Collect findings and threat intelligence in one feed, and examine every finding against stored evidence.
   image:
     light: ../../assets/logo-light.svg
     dark: ../../assets/logo-dark.svg
@@ -20,19 +20,19 @@ hero:
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-## What Orbitscale gives your team
+## Core capabilities
 
 <CardGrid>
   <Card title="Orchestrated Offensive Frameworks" icon="rocket">
-    Connect and run external web-pentesting agents (ARTEX, PentAGI, Strix, Shannon, Cairn) and code scanners (DeepSec, Metis, DeepAudit) behind one tenant-scoped control plane.
+    Connect external web-pentesting agents (ARTEX, PentAGI, Strix, Shannon, Cairn) and code scanners (DeepSec, Metis, DeepAudit) under one tenant-scoped control plane.
   </Card>
   <Card title="Evidence-First Verification" icon="approve-check-circle">
-    Orbitscale Verify reads stored agent traces and local repository snapshots to emit confirmed, likely, inconclusive, or false-positive verdicts with remediation and PoC plans.
+    Orbitscale Verify reads stored agent traces and local repository snapshots. It produces `confirmed`, `likely`, `inconclusive`, or `false_positive` verdicts with remediation steps and PoC plans.
   </Card>
-  <Card title="Recon, Inventory & Query Engine" icon="magnifier">
-    Discover hosts, services, certificates, JARM/HASSH fingerprints, and reachability paths—then query them from the console, CLI, REST API, or MCP server.
+  <Card title="Recon, Inventory, and Query Engine" icon="magnifier">
+    Discover hosts, services, certificates, JARM and HASSH fingerprints, and reachability paths. Query the inventory from the console, CLI, HTTP API, or MCP server.
   </Card>
-  <Card title="Intel Feed & CVE Matching" icon="warning">
-    Sync 65 built-in advisory and exploit feeds alongside NVD, CISA KEV, and EPSS data, matching vulnerabilities directly against your inventoried assets.
+  <Card title="Intel Feed and CVE Matching" icon="warning">
+    Sync 65 built-in advisory and exploit feeds with NVD, CISA KEV, and EPSS data. Match vulnerabilities directly against inventoried assets.
   </Card>
 </CardGrid>

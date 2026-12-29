@@ -1,13 +1,13 @@
 ---
 title: TLS, Hardening & Backups
-description: Production reverse proxy setup, API key scoping, backups, upgrades, and troubleshooting.
+description: Production reverse proxy configuration, API key scoping, backups, and troubleshooting.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-By default, `docker-compose.yml` binds Orbitscale to `127.0.0.1:8080`. For team or remote access, place a TLS-terminating reverse proxy in front of loopback and enable trusted-proxy validation.
+By default, `docker-compose.yml` binds Orbitscale to `127.0.0.1:8080`. For team or remote access, put a TLS-terminating reverse proxy in front of loopback and enable trusted-proxy checks.
 
-## Reverse proxy & TLS
+## Reverse proxy and TLS
 
 <Tabs>
   <TabItem label="Caddy">
@@ -39,7 +39,7 @@ By default, `docker-compose.yml` binds Orbitscale to `127.0.0.1:8080`. For team 
   </TabItem>
 </Tabs>
 
-After HTTPS is working, set these values in `.env` and restart Orbitscale:
+After HTTPS is active, set these values in `.env` and restart Orbitscale:
 
 ```dotenv
 ORBITSCALE_ENV=production
@@ -50,12 +50,12 @@ ORBITSCALE_HSTS=true
 ```
 
 <Aside type="note">
-Keep `proxy_buffering off` on Nginx so Server-Sent Events (`/stream`) for live framework and orchestrator logs flush immediately.
+Keep `proxy_buffering off` in Nginx so Server-Sent Events (`/stream`) for live framework and orchestrator logs flush immediately.
 </Aside>
 
 ## API key scoping
 
-Orbitscale supports five granular scopes: `search`, `ingest`, `scan`, `agent`, and `admin`. Avoid using your bootstrap admin key for automation or scanning workers—create least-privilege keys instead:
+Orbitscale supports five granular scopes: `search`, `ingest`, `scan`, `agent`, and `admin`. Do not use the bootstrap admin key for automation or scanning workers. Create least-privilege keys instead:
 
 ```bash
 # Read-only analyst / MCP key
@@ -73,21 +73,23 @@ docker compose exec orbitscale orbitscale keys list
 docker compose exec orbitscale orbitscale keys revoke <key-id>
 ```
 
-You can also restrict any key to specific source CIDRs and per-minute rate limits (`--allowed-cidrs`, `--rate`).
+You can also restrict a key to specific source CIDRs with `--allowed-cidrs` and set per-minute rate limits with `--rate`.
 
 ## Production hardening checklist
 
-- `.env` is mode `600`, untracked in git, and excluded from Docker build contexts.
-- Unique strong values are set for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY`.
-- Orbitscale listens on loopback (`127.0.0.1:8080`); Postgres has no host port; host firewall blocks direct access.
-- `ORBITSCALE_TRUST_PROXY=true` is paired with a narrow `ORBITSCALE_TRUSTED_PROXIES` CIDR allowlist.
-- `ORBITSCALE_ALLOW_PRIVATE_OUTBOUND=false` and `ORBITSCALE_ALLOW_PUBLIC_SCANNING=false` remain off unless explicitly required.
-- Any framework service that requires `/var/run/docker.sock` (Strix, Cairn dispatcher, DeepAudit, Shannon, or Metis container mode) is isolated on a dedicated host or network segment and never exposed publicly.
-- Backups are scheduled and periodically restore-tested.
+Make sure that your deployment meets these rules before production use:
 
-## Backup & restore
+- Keep `.env` at mode `600`, untracked in Git, and excluded from Docker build contexts.
+- Set unique random values for `POSTGRES_PASSWORD` and `ORBITSCALE_BOOTSTRAP_KEY`.
+- Bind Orbitscale to loopback (`127.0.0.1:8080`), publish no host port for PostgreSQL, and block direct port access in the host firewall.
+- Pair `ORBITSCALE_TRUST_PROXY=true` with a narrow `ORBITSCALE_TRUSTED_PROXIES` CIDR allowlist.
+- Unless your deployment requires them, keep `ORBITSCALE_ALLOW_PRIVATE_OUTBOUND=false` and `ORBITSCALE_ALLOW_PUBLIC_SCANNING=false`.
+- Isolate framework services that require `/var/run/docker.sock` (Strix, the Cairn dispatcher, DeepAudit, Shannon, or Metis container mode) on a dedicated host or private network, and do not expose them publicly.
+- Schedule regular backups and do periodic restore tests.
 
-### Backup
+## Backup and restore
+
+Create a PostgreSQL dump, then stop Orbitscale to archive `/var/lib/orbitscale`:
 
 ```bash
 set -a; . ./.env; set +a
@@ -105,7 +107,7 @@ docker run --rm \
 docker compose start orbitscale
 ```
 
-### Restore
+Restore the database dump and data archive into a stopped server:
 
 ```bash
 set -a; . ./.env; set +a
@@ -126,11 +128,11 @@ docker compose start orbitscale
 
 ## Troubleshooting
 
-| Symptom | Cause & fix |
+| Symptom | Cause and fix |
 | --- | --- |
-| Compose fails saying `POSTGRES_PASSWORD` is missing | Run `./scripts/selfhost.sh` first to generate `.env`. |
-| `/readyz` returns non-200 | Inspect `docker compose logs postgres orbitscale`. Schema migrations run on server startup. |
-| Bootstrap key rejected on login | `ORBITSCALE_BOOTSTRAP_KEY` is only seeded when `api_keys` is empty. Mint a new key with `orbitscale keys create`. |
-| Console returns 404 on `/` or `/ui` | Navigate to `/ui/login`. If building from source, ensure `make ui` ran before `make build`. |
-| Framework task fails to start | Confirm the target scope is verified, the kill switch is clear, and the framework's `ORBITSCALE_*` URL/credentials/model are configured. |
-| Docker errors with `all predefined address pools have been fully subnetted` | Prune unused framework bridge networks (`docker network prune`) and configure larger `/24` pools in `/etc/docker/daemon.json` (`default-address-pools`). |
+| Compose fails because `POSTGRES_PASSWORD` is missing | Invoke `./scripts/selfhost.sh` first to generate `.env`. |
+| `/readyz` returns a non-200 status | Examine `docker compose logs postgres orbitscale`. Schema migrations apply when the server starts. |
+| Login rejects the bootstrap key | Orbitscale seeds `ORBITSCALE_BOOTSTRAP_KEY` only when `api_keys` is empty. Create a new key with `orbitscale keys create`. |
+| Console returns `404` on `/` or `/ui` | Open `/ui/login`. If you build from source, make sure that `make ui` finishes before `make build`. |
+| Framework task fails to start | Make sure that the target scope is `verified`, the kill switch is clear, and your `.env` file sets the `ORBITSCALE_*` URL, credentials, and model for that framework. |
+| Docker fails with `all predefined address pools have been fully subnetted` | Prune unused framework bridge networks with `docker network prune` and configure larger `/24` pools in `/etc/docker/daemon.json` (`default-address-pools`). |
